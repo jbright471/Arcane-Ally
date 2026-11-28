@@ -135,4 +135,18 @@ describe('Character card action ownership', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(socket.emit).not.toHaveBeenCalled();
   });
+
+  it('can close and reopen the Inspector without opening the character sheet', async () => {
+    renderCard();
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Combat State Inspector' }));
+    open();
+    const close = await screen.findByRole('button', { name: 'Close' });
+    fireEvent.click(close);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/party');
+    open();
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
 });
