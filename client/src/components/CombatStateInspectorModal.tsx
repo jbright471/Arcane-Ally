@@ -47,24 +47,27 @@ export function CombatStateInspectorModal({ characterId, characterName, open, on
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open && characterId) {
-      setLoading(true);
-      setError(null);
-      fetch(`/api/characters/${characterId}/combat-inspector`)
-        .then(res => {
-          if (!res.ok) throw new Error('Failed to fetch inspector data');
-          return res.json();
-        })
-        .then(data => {
-          setData(data);
-        })
-        .catch(err => {
-          setError(err.message);
-        })
-        .finally(() => {
-          setLoading(false);
-        });
-    }
+    if (!open || !characterId) return;
+
+    let current = true;
+    setLoading(true);
+    setError(null);
+    fetch(`/api/characters/${characterId}/combat-inspector`)
+      .then(res => {
+        if (!res.ok) throw new Error('Failed to fetch inspector data');
+        return res.json();
+      })
+      .then(data => {
+        if (current) setData(data);
+      })
+      .catch(err => {
+        if (current) setError(err.message);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+
+    return () => { current = false; };
   }, [open, characterId]);
 
   return (
@@ -76,7 +79,7 @@ export function CombatStateInspectorModal({ characterId, characterName, open, on
             Combat State Inspector: {characterName}
           </DialogTitle>
           <DialogDescription>
-            Real-time breakdown of stat modifiers, equipment bonuses, and active effects.
+            Values are loaded when you open the Inspector. Close and reopen it to refresh.
           </DialogDescription>
         </DialogHeader>
 

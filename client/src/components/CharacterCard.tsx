@@ -61,7 +61,10 @@ export function CharacterCard({ character, onClick, selected, compact }: Charact
       className={`cursor-pointer transition-all duration-200 hover:border-primary/60 hover:shadow-lg hover:shadow-primary/10 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
         selected ? 'border-primary shadow-lg shadow-primary/20 animate-pulse-glow' : ''
       }`}
-      onClick={handleClick}
+      onClick={e => {
+        // Dialogs render outside the card, but their React clicks still bubble here.
+        if (e.currentTarget.contains(e.target as Node)) handleClick();
+      }}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
