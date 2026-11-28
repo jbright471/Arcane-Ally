@@ -1,6 +1,10 @@
 # Deployment operations
 
-Current verified live application release: `e7dfb5282130d55fe1633248633c52051ceda3ef`, deployed November 13 Eastern time. See the [Codex follow-up receipt](DEPLOYMENT_RECEIPT_2026-11-13_CODEX.md) for publication, live Guide checks, health, backup and rollback. The [initial November product receipt](DEPLOYMENT_RECEIPT_2026-11-13.md) retains feature/dependency evidence. Later Markdown-only commits do not change the running application revision.
+The verified November 28 production release is `7b57ee17d2585624de40eea5fbe0b3229bbae46b`. It fixes the Combat State Inspector refresh and close behavior. Both Bastet containers reported this revision with zero restarts, and the backend health endpoint returned `ok`. [Inspector release PR](https://github.com/jbright471/Arcane-Ally/pull/12) · [Release checks](https://github.com/jbright471/Arcane-Ally/actions/runs/46202912720)
+
+- The previous release was `e7dfb5282130d55fe1633248633c52051ceda3ef`. [November 13 Codex receipt](DEPLOYMENT_RECEIPT_2026-11-13_CODEX.md)
+- The controller saved the rollback manifest at `/home/bastet/homelab/arcane-ally/backups/20261128T234433Z-7b57ee1/manifest.json`. An independent read-only SQLite integrity check of its database backup returned `ok`, and the previous Compose file was present.
+- To roll back this release, pass `7b57ee17d2585624de40eea5fbe0b3229bbae46b` to the controller's `rollback` command as described below.
 
 ## Ownership and source
 
