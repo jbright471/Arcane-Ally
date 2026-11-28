@@ -4,6 +4,11 @@ All notable changes to the **Arcane Ally** project will be documented in this fi
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to Semantic Versioning.
 
+## November 28, 2026 Inspector fixes
+
+- Closing and reopening the Combat State Inspector keeps the newest result, loading indicator, or error visible even if an earlier request finishes late. The dialog explains how to refresh.
+- Tapping or clicking Close returns you to the same character card without opening the character sheet.
+
 ## November 13, 2026 product update
 
 - Expanded Arcane Codex with character-card keyboard, DM Inspector, History and menu guidance; aligned hosting/privacy/proxy/healthcheck instructions with the current configuration. Updated the documentation index, API contract and safe development checks.
