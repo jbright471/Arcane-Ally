@@ -159,7 +159,7 @@ If you have a PDF character sheet, you can parse it using the local AI:
 
 If you are not using D&D Beyond or a PDF, you can manually build your character sheet:
 
-1. Click **New Character** in the sidebar (or click the button in the Import page).
+1. Open **New Character**. If prompted, sign in with your DM PIN. The creation form opens on the same page.
 2. Enter your character's name, class, level, Max HP, Armor Class (AC), and Speed (in feet).
 3. Adjust the six primary **Ability Scores** using the interactive sliders (values range from 1 to 30).
 4. Click **Create Character** to save your sheet. You can edit equipment, spells, and other features directly in your sheet at any time.
