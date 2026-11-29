@@ -4,6 +4,10 @@ All notable changes to the **Arcane Ally** project will be documented in this fi
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to Semantic Versioning.
 
+## November 29, 2026 Party Lobby
+
+- Signed-out lobby visits no longer generate a DM refresh request or its associated authorization denial. A connected DM gets one refresh on lobby entry and one after the server confirms a reconnected session. [Release PR](https://github.com/jbright471/Arcane-Ally/pull/16)
+
 ## November 28, 2026 character creation
 
 - The dashboard now tells you when character creation requires DM sign-in. Opening the form from a link takes you through sign-in on the same page. The Arcane Codex explains the flow. [Release PR](https://github.com/jbright471/Arcane-Ally/pull/14)

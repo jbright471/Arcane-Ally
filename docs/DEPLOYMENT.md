@@ -1,6 +1,14 @@
 # Deployment operations
 
-**Current Bastet release.** On November 28, 2026 (Eastern), the controller deployed `02cd07d059e6abb388e147f29c57ca50ea974598`. Character creation now asks you to sign in as DM before showing the form. Both container labels matched the release, the backend was healthy and the LAN frontend returned HTTP 200. [Release PR](https://github.com/jbright471/Arcane-Ally/pull/14) · [CI checks](https://github.com/jbright471/Arcane-Ally/actions/runs/46226190353)
+**Current Bastet release.** On November 29, 2026 (Eastern), the controller deployed `a26fd2d3047fc9dabab5f56f50c325d85e4004a3`. The frontend and backend labels matched, both containers had zero restarts, the backend was healthy and the LAN frontend returned HTTP 200. [Party Lobby release](https://github.com/jbright471/Arcane-Ally/pull/16) · [CI checks](https://github.com/jbright471/Arcane-Ally/actions/runs/46296606198)
+
+- Production Chrome recorded zero outgoing `refresh_party` events on signed-out Party Lobby visits at 390 × 844 (touch emulation) and 1280 × 900. On desktop, the DM signed in once and entered the lobby. Chrome recorded one refresh after DM room confirmation, then one additional refresh after a browser disconnect, reconnect and new room confirmation.
+- The socket authorization denial count did not increase. A read-only comparison of the production database matched before and after verification when excluding the rotating DM token, security audit entries and their sequence counter.
+- The rollback manifest is `/home/bastet/homelab/arcane-ally/backups/20261129T184236Z-a26fd2d/manifest.json`. To restore the previous service references, pass `a26fd2d3047fc9dabab5f56f50c325d85e4004a3` to the controller's rollback command.
+
+### Previous character creation deployment
+
+On November 28, 2026 (Eastern), the controller deployed `02cd07d059e6abb388e147f29c57ca50ea974598`. Character creation now asks you to sign in as DM before showing the form. Both container labels matched the release, the backend was healthy and the LAN frontend returned HTTP 200. [Release PR](https://github.com/jbright471/Arcane-Ally/pull/14) · [CI checks](https://github.com/jbright471/Arcane-Ally/actions/runs/46226190353)
 
 - Production Chrome checks passed at 390 × 844 with touch emulation and 1280 × 900 with a mouse. Signed-out direct and dashboard entry showed the sign-in screen. A successful DM sign-in opened the form at the same URL. Reload and dashboard re-entry worked with the saved session.
 - The browser recorded zero character creation attempts. A read-only comparison of the complete production character table matched before and after both sessions.
