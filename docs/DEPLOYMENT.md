@@ -1,5 +1,13 @@
 # Deployment operations
 
+**Current Bastet release.** On November 28, 2026 (Eastern), the controller deployed `02cd07d059e6abb388e147f29c57ca50ea974598`. Character creation now asks you to sign in as DM before showing the form. Both container labels matched the release, the backend was healthy and the LAN frontend returned HTTP 200. [Release PR](https://github.com/jbright471/Arcane-Ally/pull/14) · [CI checks](https://github.com/jbright471/Arcane-Ally/actions/runs/46226190353)
+
+- Production Chrome checks passed at 390 × 844 with touch emulation and 1280 × 900 with a mouse. Signed-out direct and dashboard entry showed the sign-in screen. A successful DM sign-in opened the form at the same URL. Reload and dashboard re-entry worked with the saved session.
+- The browser recorded zero character creation attempts. A read-only comparison of the complete production character table matched before and after both sessions.
+- The rollback manifest is `/home/bastet/homelab/arcane-ally/backups/20261129T044713Z-02cd07d/manifest.json`. To restore the previous release (`7b57ee17`), use the controller's `rollback 02cd07d059e6abb388e147f29c57ca50ea974598` command.
+
+### Previous Inspector deployment
+
 The verified November 28 production release is `7b57ee17d2585624de40eea5fbe0b3229bbae46b`. It fixes the Combat State Inspector refresh and close behavior. Both Bastet containers reported this revision with zero restarts, and the backend health endpoint returned `ok`. [Inspector release PR](https://github.com/jbright471/Arcane-Ally/pull/12) · [Release checks](https://github.com/jbright471/Arcane-Ally/actions/runs/46202912720)
 
 - The previous release was `e7dfb5282130d55fe1633248633c52051ceda3ef`. [November 13 Codex receipt](DEPLOYMENT_RECEIPT_2026-11-13_CODEX.md)
