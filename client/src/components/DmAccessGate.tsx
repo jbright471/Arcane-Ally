@@ -3,13 +3,13 @@ import { type FormEvent, type PropsWithChildren, useEffect, useState } from 'rea
 import { ShieldCheck } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { Button } from './ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 
 type AccessState = 'checking' | 'signed_out' | 'authenticated';
 
-export function DmAccessGate({ children }: PropsWithChildren) {
+export function DmAccessGate({ children, description }: PropsWithChildren<{ description?: string }>) {
   const { state, setDmAuth, clearDmAuth } = useGame();
   const [accessState, setAccessState] = useState<AccessState>(
     state.dmToken ? 'checking' : 'signed_out',
@@ -71,6 +71,7 @@ export function DmAccessGate({ children }: PropsWithChildren) {
         <CardHeader className="text-center">
           <ShieldCheck className="mx-auto h-10 w-10 text-primary" />
           <CardTitle className="font-display">DM Authentication</CardTitle>
+          {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">

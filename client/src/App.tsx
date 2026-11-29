@@ -195,7 +195,11 @@ function MainAppShell() {
         <Suspense fallback={<RouteLoading />}>
           <Routes>
             <Route path="/" element={<Index />} />
-            <Route path="/character/new" element={<CharacterCreate />} />
+            <Route path="/character/new" element={
+              <DmAccessGate description="Sign in as DM to create a character.">
+                <CharacterCreate />
+              </DmAccessGate>
+            } />
             <Route path="/character/import" element={<CharacterImport />} />
             <Route path="/character/:id" element={<CharacterSheet />} />
             <Route path="/party" element={<PartyLobby />} />
