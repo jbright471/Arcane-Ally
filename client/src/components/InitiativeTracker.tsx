@@ -172,13 +172,16 @@ export function InitiativeTracker() {
       setSmartPins(pins);
     });
 
-    socket.emit('refresh_party');
-
     return () => {
       socket.off('active_auras_sync');
       socket.off('combat_smart_pins_sync');
     };
   }, []);
+
+  const dmRoomReady = isDm && state.readiness.dmAuthenticated;
+  useEffect(() => {
+    if (dmRoomReady && socket.connected) socket.emit('refresh_party');
+  }, [dmRoomReady]);
 
   const handleSaveAura = (e: React.FormEvent) => {
     e.preventDefault();
