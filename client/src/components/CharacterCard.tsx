@@ -1,4 +1,4 @@
-import { Character, getAbilityModifier } from '../types/character';
+import { Character } from '../types/character';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
@@ -9,8 +9,6 @@ import { useState } from 'react';
 import { useGame } from '../context/GameContext';
 import socket from '../socket';
 import { CombatStateInspectorModal } from './CombatStateInspectorModal';
-import { dmFetch } from '../lib/dmFetch';
-import { generateRequestId } from '../lib/requestId';
 
 interface CharacterCardProps {
   character: Character;
@@ -35,7 +33,7 @@ export function CharacterCard({ character, onClick, selected, compact }: Charact
     if (!historyOpen) {
       setIsLoadingHistory(true);
       try {
-        const res = await dmFetch(`/api/effect-timeline/character/${character.id}?limit=5`);
+        const res = await fetch(`/api/effect-timeline/character/${character.id}?limit=5`);
         if (res.ok) {
           setHistoryEvents(await res.json());
         }
@@ -53,13 +51,9 @@ export function CharacterCard({ character, onClick, selected, compact }: Charact
     else navigate(`/character/${character.id}`);
   };
 
-  const handleBreakConcentration = (e: React.MouseEvent) => {
+  const handleBreakConcentration = (e: React.MouseEvent | Event) => {
     e.stopPropagation();
-    socket.emit('drop_concentration', {
-      characterId: parseInt(character.id!),
-      actor: 'DM',
-      requestId: generateRequestId(),
-    });
+    socket.emit('drop_concentration', { characterId: parseInt(character.id!), actor: 'DM' });
   };
 
   return (
@@ -67,10 +61,19 @@ export function CharacterCard({ character, onClick, selected, compact }: Charact
       className={`cursor-pointer transition-all duration-200 hover:border-primary/60 hover:shadow-lg hover:shadow-primary/10 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
         selected ? 'border-primary shadow-lg shadow-primary/20 animate-pulse-glow' : ''
       }`}
-      onClick={handleClick}
+      onClick={e => {
+        // Dialogs render outside the card, but their React clicks still bubble here.
+        if (e.currentTarget.contains(e.target as Node)) handleClick();
+      }}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(); } }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleClick();
+        }
+      }}
     >
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
@@ -194,12 +197,6 @@ export function CharacterCard({ character, onClick, selected, compact }: Charact
               Conc: {character.concentratingOn}
             </span>
           </div>
-        )}
-
-        {character.isBloodied && (
-          <Badge variant="destructive" className="w-fit text-[10px] px-1.5 py-0.5">
-            Bloodied
-          </Badge>
         )}
 
         {!compact && (

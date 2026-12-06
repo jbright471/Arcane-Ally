@@ -1,4 +1,5 @@
 const db = require('./db');
+const { migrateAccessGrants } = require('./lib/accessGrants');
 
 function addColumnSafe(tableName, columnName, definition) {
   try {
@@ -273,9 +274,6 @@ function runMigrations() {
   `);
 
   // ---- Phase 11.0: World Map & Voice ----
-  addColumnSafe('maps', 'image_path', 'TEXT DEFAULT NULL');
-  addColumnSafe('maps', 'group_id', 'TEXT DEFAULT NULL');
-  addColumnSafe('maps', 'level_order', 'INTEGER DEFAULT 0');
   addColumnSafe('maps', 'is_overworld', 'INTEGER DEFAULT 0');
   addColumnSafe('map_markers', 'description', "TEXT DEFAULT ''");
 
@@ -348,6 +346,9 @@ function runMigrations() {
   // Seed DM token placeholder (real value set on first DM login)
   db.exec(`INSERT OR IGNORE INTO campaign_state (key, value) VALUES ('dm_token', '')`);
 
+  // ---- R1-A: Revocable companion and read-only cast credentials ----
+  migrateAccessGrants(db);
+
   // ---- Phase 15.0: Condition Duration Tracking ----
   addColumnSafe('session_states', 'condition_durations_json', "TEXT DEFAULT '{}'");
   addColumnSafe('session_states', 'concentration_id', 'TEXT DEFAULT NULL');
@@ -364,10 +365,9 @@ function runMigrations() {
 
   // Seed default resource permissions
   db.exec(`INSERT OR IGNORE INTO campaign_state (key, value) VALUES ('resource_permissions', '{"loot_claim":"open","cross_player_effects":"open","inventory_transfer":"open"}')`);
-  db.exec(`INSERT OR IGNORE INTO campaign_state (key, value) VALUES ('automation_rules', '{"automaticUnconscious":true,"clearUnconsciousOnHeal":true,"concentrationCleanup":true,"concentrationChecks":"automatic","conditionDurations":true,"turnTriggers":true,"auras":true,"reactiveHandlers":true,"initiativeSync":true,"bloodiedDetection":true,"bloodiedThresholdPercent":50,"ammunitionTracking":false,"modifierPropagation":true,"timelineRetentionMode":"unlimited","timelineRetentionValue":0}')`);
+  db.exec(`INSERT OR IGNORE INTO campaign_state (key, value) VALUES ('automation_rules', '{"automaticUnconscious":true,"clearUnconsciousOnHeal":true,"concentrationCleanup":true,"concentrationChecks":"automatic","conditionDurations":true,"turnTriggers":true,"auras":true,"reactiveHandlers":true,"initiativeSync":true}')`);
 
   // ---- Phase 15.1: Compendium — store full stats on spawned monsters ----
-  addColumnSafe('initiative_tracker', 'is_hidden', 'INTEGER NOT NULL DEFAULT 0');
   addColumnSafe('initiative_tracker', 'stats_json', "TEXT DEFAULT NULL");
   addColumnSafe('initiative_tracker', 'conditions_json', "TEXT DEFAULT '[]'");
   addColumnSafe('initiative_tracker', 'buffs_json', "TEXT DEFAULT '[]'");
@@ -405,48 +405,6 @@ function runMigrations() {
     );
   `);
 
-  const snapshotColumns = db.prepare('PRAGMA table_info(combat_snapshots)').all().map(column => column.name);
-  if (snapshotColumns.includes('tracker_state_json') && !snapshotColumns.includes('state_json')) {
-    const legacySnapshots = db.prepare('SELECT * FROM combat_snapshots ORDER BY id').all();
-    db.transaction(() => {
-      db.exec(`
-        ALTER TABLE combat_snapshots RENAME TO combat_snapshots_legacy;
-        CREATE TABLE combat_snapshots (
-          id          INTEGER PRIMARY KEY AUTOINCREMENT,
-          label       TEXT NOT NULL,
-          round       INTEGER NOT NULL,
-          turn_index  INTEGER NOT NULL,
-          state_json  TEXT NOT NULL,
-          created_at  TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-      `);
-      const insertSnapshot = db.prepare(`
-        INSERT INTO combat_snapshots (id, label, round, turn_index, state_json, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      for (const snapshot of legacySnapshots) {
-        let tracker = [];
-        let sessions = [];
-        try { tracker = JSON.parse(snapshot.tracker_state_json || '[]'); } catch (_e) {}
-        try { sessions = JSON.parse(snapshot.session_states_json || '[]'); } catch (_e) {}
-        insertSnapshot.run(
-          snapshot.id,
-          snapshot.description || `Legacy Snapshot ${snapshot.id}`,
-          snapshot.combat_round || 0,
-          snapshot.combat_turn_index || 0,
-          JSON.stringify({
-            combat_round: snapshot.combat_round || 0,
-            combat_turn_index: snapshot.combat_turn_index || 0,
-            initiative_tracker: tracker,
-            session_states: sessions,
-          }),
-          snapshot.snapshot_time || new Date().toISOString(),
-        );
-      }
-      db.exec('DROP TABLE combat_snapshots_legacy;');
-    })();
-  }
-
   // ---- Combat Session Archives ----
   db.exec(`
     CREATE TABLE IF NOT EXISTS combat_sessions (
@@ -465,84 +423,6 @@ function runMigrations() {
   try {
     db.exec(`CREATE INDEX IF NOT EXISTS idx_effect_events_session ON effect_events (combat_session_id, id DESC);`);
   } catch (_e) {}
-
-  // ---- Phase 22.0: Idempotent command processing ----
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS processed_commands (
-      command_id         TEXT PRIMARY KEY,
-      command_type       TEXT NOT NULL,
-      actor_type         TEXT NOT NULL DEFAULT 'unknown',
-      actor_id           TEXT DEFAULT NULL,
-      session_id         TEXT DEFAULT NULL,
-      aggregate_key      TEXT DEFAULT NULL,
-      expected_version   INTEGER DEFAULT NULL,
-      aggregate_version  INTEGER DEFAULT NULL,
-      payload_hash       TEXT NOT NULL,
-      status             TEXT NOT NULL DEFAULT 'processing',
-      result_json        TEXT DEFAULT NULL,
-      created_at         TEXT NOT NULL DEFAULT (datetime('now')),
-      committed_at       TEXT DEFAULT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_processed_commands_created
-      ON processed_commands (created_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_processed_commands_session
-      ON processed_commands (session_id, created_at DESC);
-
-    CREATE TABLE IF NOT EXISTS aggregate_versions (
-      aggregate_key  TEXT PRIMARY KEY,
-      version        INTEGER NOT NULL DEFAULT 0,
-      updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS campaign_clock (
-      id         INTEGER PRIMARY KEY CHECK (id = 1),
-      version    INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS command_aggregates (
-      command_id       TEXT NOT NULL,
-      aggregate_key    TEXT NOT NULL,
-      expected_version INTEGER DEFAULT NULL,
-      before_version   INTEGER NOT NULL,
-      after_version    INTEGER NOT NULL,
-      PRIMARY KEY (command_id, aggregate_key),
-      FOREIGN KEY (command_id) REFERENCES processed_commands(command_id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS command_audit_events (
-      id               INTEGER PRIMARY KEY AUTOINCREMENT,
-      command_id       TEXT NOT NULL UNIQUE,
-      command_type     TEXT NOT NULL,
-      actor_type       TEXT NOT NULL,
-      actor_id         TEXT DEFAULT NULL,
-      status           TEXT NOT NULL,
-      campaign_version INTEGER NOT NULL,
-      aggregates_json  TEXT NOT NULL DEFAULT '{}',
-      payload_json     TEXT NOT NULL DEFAULT 'null',
-      result_json      TEXT NOT NULL DEFAULT 'null',
-      created_at       TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS state_deltas (
-      campaign_version INTEGER PRIMARY KEY,
-      command_id       TEXT NOT NULL UNIQUE,
-      schema_version   TEXT NOT NULL DEFAULT '1.0.0',
-      command_type     TEXT NOT NULL,
-      aggregates_json  TEXT NOT NULL DEFAULT '{}',
-      delta_json       TEXT NOT NULL DEFAULT '{}',
-      created_at       TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    INSERT OR IGNORE INTO campaign_clock (id, version) VALUES (1, 0);
-  `);
-
-  addColumnSafe('processed_commands', 'schema_version', "TEXT NOT NULL DEFAULT '1.0.0'");
-  addColumnSafe('processed_commands', 'expected_campaign_version', 'INTEGER DEFAULT NULL');
-  addColumnSafe('processed_commands', 'campaign_version', 'INTEGER DEFAULT NULL');
-  addColumnSafe('processed_commands', 'aggregate_versions_json', "TEXT DEFAULT '{}'");
-  addColumnSafe('processed_commands', 'delta_json', "TEXT DEFAULT NULL");
 
   // ---- Phase 21.0: Rollback Audit Log ----
   db.exec(`

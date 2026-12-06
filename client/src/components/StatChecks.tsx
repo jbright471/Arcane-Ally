@@ -1,4 +1,4 @@
-import { Character, AbilityScore } from '../types/character';
+import { Character, AbilityScore, getAbilityModifier } from '../types/character';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { RollableStat } from './RollableStat';
 import { Shield, BookOpen } from 'lucide-react';
@@ -42,7 +42,7 @@ interface StatChecksProps {
 }
 
 export function StatChecks({ character }: StatChecksProps) {
-  const { abilityScores, skillProficiencies, saveProficiencies } = character;
+  const { abilityScores, conditions, name, skillProficiencies, saveProficiencies, proficiencyBonus } = character;
 
   const getSkillModifier = (label: string): number => {
     return character.skills?.[label] ?? 0;

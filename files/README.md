@@ -16,10 +16,9 @@ Arcane Ally is designed for self-hosted play. PDF parsing and item/rules extract
 
 ```env
 OLLAMA_URL=http://localhost:11434
-OLLAMA_MODEL=mistral-small:24b
 ```
 
-Do not commit real API keys, private PDFs, character exports, or local database files. The repo ignore rules exclude environment files, PDFs, SQLite files and journals, runtime data/uploads/backups, private key and certificate formats, `node_modules`, and build output.
+Do not commit real API keys, private PDFs, character exports, or local database files. The repo ignore rules already exclude `.env`, PDFs, local SQLite files, private key formats, `node_modules`, and build output.
 
 ## Historical Flow Captured Here
 
@@ -31,4 +30,4 @@ The prototype files demonstrate these concepts:
 4. Create initial session state for HP, conditions, spell slots, and resources.
 5. Hand validated data to the live app's server-side importer.
 
-Use the active server routes and tests as the source of truth before reusing any code from this folder. Files here are not loaded by the running application and should not be used as deployment instructions.
+Use the active server routes and tests as the source of truth before reusing any code from this folder.

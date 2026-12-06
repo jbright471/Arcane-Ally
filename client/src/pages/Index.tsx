@@ -1,3 +1,4 @@
+import { FirstSessionChecklist } from '../components/FirstSessionChecklist';
 import { useGame } from '../context/GameContext';
 import { CharacterCard } from '../components/CharacterCard';
 import { Button } from '../components/ui/button';
@@ -25,9 +26,11 @@ const quickActions: QuickAction[] = [
 
 const Index = () => {
   const { state } = useGame();
+  const dmReady = state.isDm && state.readiness.dmAuthenticated;
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
+      <FirstSessionChecklist />
       {/* Hero */}
       <div className="relative text-center space-y-4 py-10 px-6 rounded-xl overflow-hidden border border-primary/10 bg-gradient-to-b from-card/80 to-background/0 animate-fade-in">
         {/* Decorative background glow */}
@@ -61,7 +64,9 @@ const Index = () => {
               </div>
               <div className="space-y-1">
                 <h3 className="font-display text-sm tracking-wider">{label}</h3>
-                <p className="text-[11px] text-muted-foreground leading-snug">{desc}</p>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  {route === '/character/new' && !dmReady ? 'DM sign-in required' : desc}
+                </p>
               </div>
             </CardContent>
           </Link>
@@ -77,7 +82,7 @@ const Index = () => {
           </h2>
           <Button variant="outline" size="sm" asChild>
             <Link to="/character/new">
-              <UserPlus className="h-4 w-4 mr-1" /> Create
+              <UserPlus className="h-4 w-4 mr-1" /> {dmReady ? 'Create' : 'Sign in to create'}
             </Link>
           </Button>
         </div>
@@ -85,8 +90,10 @@ const Index = () => {
         {state.characters.length === 0 ? (
           <Card>
             <CardContent className="p-8 text-center text-muted-foreground">
-              <p className="text-lg mb-2">No characters yet</p>
-              <p className="text-sm">Create your first character to begin your adventure.</p>
+              <p className="text-lg mb-2">{dmReady ? 'No characters yet' : 'No characters to display'}</p>
+              <p className="text-sm">
+                {dmReady ? 'Create your first character to begin your adventure.' : 'Ask your DM for your character link.'}
+              </p>
             </CardContent>
           </Card>
         ) : (

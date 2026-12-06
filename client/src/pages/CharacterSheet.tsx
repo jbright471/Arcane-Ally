@@ -36,28 +36,6 @@ const ABILITY_LABELS: Record<string, string> = {
   INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma',
 };
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall through for self-hosted HTTP origins where Clipboard API access is blocked.
-  }
-
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.select();
-  const copied = document.execCommand('copy');
-  textarea.remove();
-  return copied;
-}
-
 export default function CharacterSheet() {
   const { id } = useParams<{ id: string }>();
   const { state } = useGame();
@@ -184,7 +162,6 @@ export default function CharacterSheet() {
     const roll = rollDice('d20', 1, initMod);
     socket.emit('dice_roll', {
       actor: character.name,
-      characterId: Number(character.id),
       sides: 20,
       count: 1,
       modifier: initMod,
@@ -197,6 +174,29 @@ export default function CharacterSheet() {
       description: `[${roll.results[0]}] ${initModStr} = ${roll.total}`,
       duration: 3000,
     });
+  };
+
+  const handleCopyCompanionLink = async () => {
+    if (!state.dmToken) {
+      toast.error('DM authentication is required to generate a companion link.');
+      return;
+    }
+    try {
+      const response = await fetch('/api/access-grants/player', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ characterId: Number(character.id) }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not generate link');
+      const url = `${window.location.origin}${payload.link}`;
+      await navigator.clipboard.writeText(url);
+      toast.success('Secure companion link copied!', { duration: 4000 });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not generate companion link');
+    }
   };
 
   // ── Layout ─────────────────────────────────────────────────────────────────
@@ -225,14 +225,7 @@ export default function CharacterSheet() {
               variant="outline"
               size="sm"
               title="Copy companion view URL for player"
-              onClick={async () => {
-                const url = `${window.location.origin}/companion/${character.id}`;
-                if (await copyText(url)) {
-                  toast.success('Companion URL copied!', { description: url, duration: 4000 });
-                } else {
-                  toast.error('Could not copy — ' + url);
-                }
-              }}
+              onClick={handleCopyCompanionLink}
             >
               <Smartphone className="h-4 w-4" />
             </Button>
@@ -480,7 +473,6 @@ export default function CharacterSheet() {
                     modifier={character.abilityModifiers?.[key] ?? 0}
                     rollType="Ability Check"
                     character={character}
-                    ability={key as AbilityScore}
                     variant="card"
                     breakdown={character.provenance?.abilityScores?.[key as AbilityScore]}
                   />
@@ -503,7 +495,7 @@ export default function CharacterSheet() {
               <CardTitle className="font-display text-sm">Dice Roller</CardTitle>
             </CardHeader>
             <CardContent className="px-4 pb-4">
-              <DiceRoller characterName={character.name} characterId={character.id} compact showVisibilityControls />
+              <DiceRoller characterName={character.name} compact showVisibilityControls />
             </CardContent>
           </Card>
 

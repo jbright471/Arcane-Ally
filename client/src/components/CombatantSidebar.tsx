@@ -5,7 +5,6 @@ import { ScrollArea } from './ui/scroll-area';
 import { Shield, Zap, RotateCcw } from 'lucide-react';
 import { type EffectEvent } from './EffectTimeline';
 import socket from '../socket';
-import { dmFetch } from '../lib/dmFetch';
 
 // Minimal combatant shape — must match InitiativeTracker's Combatant interface
 interface Combatant {
@@ -142,7 +141,7 @@ function StatBlock({ stats }: { stats: Record<string, any> }) {
           <div className="flex flex-wrap gap-1">
             {Object.entries(stats.saving_throws).map(([save, val]) => (
               <span key={save} className="text-[9px] px-1.5 py-0.5 rounded bg-blue-950/40 border border-blue-700/30 text-blue-300">
-                {save.slice(0, 3).toUpperCase()} {String(val).startsWith('+') || String(val).startsWith('-') ? val : `+${val}`}
+                {save.slice(0, 3).toUpperCase()} {String(val).startsWith('+') || String(val).startsWith('-') ? String(val) : `+${val}`}
               </span>
             ))}
           </div>
@@ -230,7 +229,7 @@ function EffectTrail({ targetName }: { targetName: string }) {
   const [events, setEvents] = useState<EffectEvent[]>([]);
 
   useEffect(() => {
-    dmFetch('/api/effect-timeline')
+    fetch('/api/effect-timeline')
       .then(r => r.json())
       .then((all: EffectEvent[]) => {
         setEvents(all.filter(e => e.target_name === targetName).slice(-8));

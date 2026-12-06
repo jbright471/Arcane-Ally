@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from 'react';
+import { dmFetch } from '../lib/dmFetch';
+import { useState, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -36,11 +37,11 @@ import { ActionableLoreMessage } from '../components/ActionableLoreMessage';
 import { parseLoreMessage } from '../lib/loreParser';
 import {
   Eye, Swords, Users, Gem, Scroll, Sparkles, Map,
-  FlagOff, Plus, BookOpen, ShieldAlert, Send, Zap, NotebookPen, StickyNote, History, Upload, Monitor
+  FlagOff, Plus, BookOpen, ShieldAlert, Send, Zap, NotebookPen, StickyNote, History, Upload,
+  MonitorUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import socket from '../socket';
-import { generateRequestId } from '../lib/requestId';
 
 const LORE_PRESETS = [
   { label: 'Room Desc', prompt: 'Describe a room in a dungeon/castle/tavern with vivid sensory details.' },
@@ -50,56 +51,8 @@ const LORE_PRESETS = [
 ];
 
 export default function DmDashboard() {
-  const { state, setDmAuth, clearDmAuth } = useGame();
+  const { state } = useGame();
   const party = state.characters;
-
-  const [authStatus, setAuthStatus] = useState<'checking' | 'required' | 'authenticated'>('checking');
-  const [dmPin, setDmPin] = useState('');
-  const [authError, setAuthError] = useState('');
-  const [isAuthenticating, setIsAuthenticating] = useState(false);
-
-  useEffect(() => {
-    const token = localStorage.getItem('dm_token');
-    if (!token) {
-      setAuthStatus('required');
-      return;
-    }
-
-    fetch('/api/auth/dm/status', { headers: { 'X-DM-Token': token } })
-      .then(response => {
-        if (!response.ok) throw new Error('Session expired');
-        setAuthStatus('authenticated');
-      })
-      .catch(() => {
-        clearDmAuth();
-        setAuthStatus('required');
-      });
-  }, [clearDmAuth]);
-
-  const authenticateDm = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!dmPin.trim()) return;
-
-    setIsAuthenticating(true);
-    setAuthError('');
-    try {
-      const response = await fetch('/api/auth/dm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: dmPin }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.token) throw new Error(data.error || 'Invalid PIN');
-      setDmAuth(data.token);
-      setDmPin('');
-      setAuthStatus('authenticated');
-      toast.success('DM access granted');
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'DM login failed');
-    } finally {
-      setIsAuthenticating(false);
-    }
-  };
 
   // HP flash effects — tracks which character cards are flashing (damage/heal)
   const hpFlashes = useHpFlash();
@@ -116,7 +69,6 @@ export default function DmDashboard() {
   const [showRecovery, setShowRecovery] = useState(false);
   const [showPresets, setShowPresets] = useState(false);
   const [showImportDiff, setShowImportDiff] = useState(false);
-  const [previewingCharacterId, setPreviewingCharacterId] = useState<string | null>(null);
   const [prepContext, setPrepContext] = useState<{ type: string; label?: string } | null>(null);
   const openPrep = (type = 'general', label?: string) => setPrepContext({ type, label });
 
@@ -133,84 +85,10 @@ export default function DmDashboard() {
 
   const handleQuickHp = (charId: string, delta: number) => {
     if (!navigator.onLine) { toast.warning('Offline — HP changes cannot be saved.'); return; }
-    socket.emit('update_hp', {
-      characterId: parseInt(charId),
-      delta,
-      actor: 'DM',
-      damageType: delta < 0 ? 'force' : null,
-      requestId: generateRequestId(),
-    });
-  };
-
-  const openPlayerPreview = async (characterId: string, characterName: string) => {
-    const previewWindow = window.open('about:blank', '_blank');
-    if (!previewWindow) {
-      toast.error('Allow pop-ups for Arcane Ally to open player preview.');
-      return;
-    }
-    previewWindow.opener = null;
-    setPreviewingCharacterId(characterId);
-    try {
-      const response = await fetch('/api/player-preview/sessions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-DM-Token': localStorage.getItem('dm_token') || '',
-        },
-        body: JSON.stringify({ characterId: parseInt(characterId) }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.token) throw new Error(data.error || 'Unable to start player preview');
-      previewWindow.location.replace(`${window.location.origin}/player-preview#token=${encodeURIComponent(data.token)}`);
-      toast.success(`Opened read-only preview for ${characterName}`);
-    } catch (error) {
-      previewWindow.close();
-      toast.error(error instanceof Error ? error.message : 'Unable to open player preview');
-    } finally {
-      setPreviewingCharacterId(null);
-    }
+    socket.emit('update_hp', { characterId: parseInt(charId), delta, actor: 'DM', damageType: delta < 0 ? 'force' : null });
   };
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  if (authStatus !== 'authenticated') {
-    return (
-      <div className="min-h-[65vh] flex items-center justify-center px-4">
-        <Card className="w-full max-w-sm">
-          <CardHeader>
-            <CardTitle className="font-display flex items-center gap-2">
-              <ShieldAlert className="h-5 w-5 text-primary" />
-              DM Access
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {authStatus === 'checking' ? (
-              <p className="text-sm text-muted-foreground">Checking DM session...</p>
-            ) : (
-              <form onSubmit={authenticateDm} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="dm-pin">DM PIN</Label>
-                  <Input
-                    id="dm-pin"
-                    type="password"
-                    inputMode="numeric"
-                    autoComplete="current-password"
-                    value={dmPin}
-                    onChange={event => setDmPin(event.target.value)}
-                    autoFocus
-                  />
-                </div>
-                {authError && <p role="alert" className="text-sm text-destructive">{authError}</p>}
-                <Button type="submit" className="w-full" disabled={!dmPin.trim() || isAuthenticating}>
-                  {isAuthenticating ? 'Verifying...' : 'Enter DM Dashboard'}
-                </Button>
-              </form>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
   const handleImportPack = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -287,6 +165,28 @@ export default function DmDashboard() {
     socket.emit('start_encounter', { encounterId });
   };
 
+  const handleCopyCastLink = async () => {
+    if (!state.dmToken) {
+      toast.error('DM authentication is required to generate a cast link.');
+      return;
+    }
+    try {
+      const response = await dmFetch('/api/access-grants/cast', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not generate link');
+      await navigator.clipboard.writeText(`${window.location.origin}${payload.link}`);
+      toast.success('Read-only cast link copied!');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not generate cast link');
+    }
+  };
+
   return (
     <div className="space-y-4 pb-6">
       {/* Modals */}
@@ -344,12 +244,12 @@ export default function DmDashboard() {
       )}
 
       {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Eye className="h-7 w-7 text-primary" />
           <h1 className="text-3xl font-display tracking-wider">DM Command Center</h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 bg-secondary/30 border border-border rounded-lg px-3 py-1.5">
             <AnimatedToggle
               checked={state.isApprovalMode}
@@ -395,6 +295,14 @@ export default function DmDashboard() {
           <Button
             variant="outline"
             size="sm"
+            onClick={handleCopyCastLink}
+            className="font-display border-primary/30 text-primary hover:bg-primary/10"
+          >
+            <MonitorUp className="h-4 w-4 mr-1" /> Cast Link
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => openPrep()}
             className="font-display border-primary/30 text-primary hover:bg-primary/10"
           >
@@ -416,9 +324,9 @@ export default function DmDashboard() {
       {/* Top Row: God-Eye View + World Panel */}
       <div className="grid grid-cols-12 gap-4">
         {/* God-Eye View */}
-        <Card className="col-span-12 lg:col-span-9 border-primary/20 bg-secondary/5">
+        <Card className="min-w-0 col-span-12 xl:col-span-8 border-primary/20 bg-secondary/5">
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="font-display flex items-center gap-2 text-primary">
                 <Eye className="h-5 w-5" /> God-Eye View
               </CardTitle>
@@ -467,14 +375,6 @@ export default function DmDashboard() {
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
-                            onClick={() => openPlayerPreview(char.id, char.name)}
-                            disabled={previewingCharacterId === char.id}
-                            title={`Preview the app as ${char.name}`}
-                            className="text-muted-foreground/40 hover:text-mana disabled:opacity-30 transition-colors"
-                          >
-                            <Monitor className="h-3.5 w-3.5" />
-                          </button>
-                          <button
                             onClick={() => openPrep('general', char.name)}
                             title={`Notes for ${char.name}`}
                             className="text-muted-foreground/30 hover:text-primary/70 transition-colors"
@@ -490,7 +390,7 @@ export default function DmDashboard() {
                           style={{ width: `${hpPercent}%` }}
                         />
                       </div>
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="text-xs font-bold font-mono">{char.hp.current}/{char.hp.max} HP</div>
                         <div className="flex gap-1">
                           <button onClick={() => handleQuickHp(char.id, -5)} className="w-7 h-6 flex items-center justify-center bg-destructive/10 text-destructive border border-destructive/20 rounded hover:bg-destructive/20 text-[10px] font-bold transition-colors">-5</button>
@@ -519,7 +419,7 @@ export default function DmDashboard() {
         </Card>
 
         {/* World Panel */}
-        <div className="col-span-12 lg:col-span-3">
+        <div className="min-w-0 col-span-12 xl:col-span-4">
           <WorldPanel isDm />
         </div>
       </div>
@@ -527,16 +427,16 @@ export default function DmDashboard() {
       {/* Middle Row: Quests + Initiative + Right Column */}
       <div className="grid grid-cols-12 gap-4">
         {/* Quest Tracker */}
-        <div className="col-span-12 lg:col-span-3 flex flex-col min-h-[400px]">
+        <div className="min-w-0 col-span-12 xl:col-span-4 flex flex-col min-h-[400px]">
           <QuestTracker isDm />
         </div>
 
         {/* Center: Initiative + Encounter Controls */}
-        <div className="col-span-12 lg:col-span-6 space-y-3">
+        <div className="min-w-0 col-span-12 xl:col-span-8 2xl:col-span-4 space-y-3">
           {/* Combat Controls */}
           <Card className="border-primary/20 bg-secondary/5">
             <CardContent className="p-3 flex items-center justify-between flex-wrap gap-2">
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setShowEncounterLibrary(true)}>
                   <Swords className="h-3 w-3 mr-1" /> Encounters
                 </Button>
@@ -560,7 +460,7 @@ export default function DmDashboard() {
         </div>
 
         {/* Right Column: Dice + Soundboard + Chronicle */}
-        <div className="col-span-12 lg:col-span-3 space-y-3">
+        <div className="min-w-0 col-span-12 2xl:col-span-4 space-y-3">
           <Card className="border-primary/20 bg-secondary/5">
             <CardHeader className="pb-2">
               <CardTitle className="font-display text-sm">Dice Roller</CardTitle>
@@ -619,7 +519,7 @@ export default function DmDashboard() {
           </div>
 
           {/* Input */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Textarea
               value={loreInput}
               onChange={e => setLoreInput(e.target.value)}
@@ -641,7 +541,7 @@ export default function DmDashboard() {
                 <div key={idx} className="bg-secondary/20 border border-border/40 rounded-lg p-3 space-y-2">
                   <div className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider italic">{entry.prompt}</div>
                   <ActionableLoreMessage rawText={entry.response} />
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="text-[9px] text-muted-foreground/50 font-mono">{entry.timestamp}</span>
                     <Button
                       size="sm"
