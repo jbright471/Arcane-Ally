@@ -1,11 +1,15 @@
+import { useLocation } from 'react-router-dom';
+import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { lazy, Suspense, useEffect } from "react";
 import { Toaster } from "./components/ui/toaster";
 import { Toaster as Sonner } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { DmAccessGate } from "./components/DmAccessGate";
 import { GameProvider, useGame } from "./context/GameContext";
 import { Layout } from "./components/Layout";
+import { TableControlsDock } from "./components/TableControlsDock";
 import { toast } from "sonner";
 import socket from "./socket";
 
@@ -183,19 +187,25 @@ function RouteLoading({ fullScreen = false }: { fullScreen?: boolean }) {
 }
 
 function MainAppShell() {
+  const location = useLocation();
   return (
     <>
       <Layout>
+        <RouteErrorBoundary key={location.pathname}>
         <Suspense fallback={<RouteLoading />}>
           <Routes>
             <Route path="/" element={<Index />} />
-            <Route path="/character/new" element={<CharacterCreate />} />
+            <Route path="/character/new" element={
+              <DmAccessGate description="Sign in as DM to create a character.">
+                <CharacterCreate />
+              </DmAccessGate>
+            } />
             <Route path="/character/import" element={<CharacterImport />} />
             <Route path="/character/:id" element={<CharacterSheet />} />
             <Route path="/party" element={<PartyLobby />} />
             <Route path="/equipment" element={<EquipmentManager />} />
             <Route path="/compendium" element={<Compendium />} />
-            <Route path="/dm" element={<DmDashboard />} />
+            <Route path="/dm" element={<DmAccessGate><DmDashboard /></DmAccessGate>} />
             <Route path="/notes" element={<PartyNotesPage />} />
             <Route path="/archive" element={<SessionArchive />} />
             <Route path="/worldmap" element={<WorldMap />} />
@@ -204,11 +214,14 @@ function MainAppShell() {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </RouteErrorBoundary>
       </Layout>
       <Suspense fallback={null}>
-        <RulesAssistant />
-        <VoiceChat />
-        <EffectStream />
+        <TableControlsDock>
+          <EffectStream />
+          <RulesAssistant />
+          <VoiceChat />
+        </TableControlsDock>
       </Suspense>
     </>
   );

@@ -19,7 +19,6 @@ const SPEAKING_THRESHOLD = 20; // RMS amplitude threshold (0-255)
 const SPEAKING_CHECK_MS = 100;
 
 export function VoiceChat() {
-  const canUseMicrophone = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
   const [isOpen, setIsOpen] = useState(false);
   const [inVoice, setInVoice] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -31,7 +30,7 @@ export function VoiceChat() {
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const speakingTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const speakingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
 
   const createPeerConnection = useCallback((remoteSocketId: string): RTCPeerConnection => {
@@ -97,10 +96,6 @@ export function VoiceChat() {
   }, []);
 
   const joinVoice = useCallback(async (playerName = 'Adventurer', characterId: number | null = null) => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      toast.error('Voice chat requires HTTPS or localhost for microphone access.');
-      return;
-    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       localStreamRef.current = stream;
@@ -248,10 +243,10 @@ export function VoiceChat() {
   const totalInVoice = peers.length + (inVoice ? 1 : 0);
 
   return (
-    <div className="fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2">
+    <div className="flex flex-col items-end gap-2">
       {/* ── Expanded panel ── */}
       {isOpen && (
-        <div className="w-64 rounded-xl border border-primary/20 bg-background/95 backdrop-blur shadow-2xl overflow-hidden">
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 w-64 rounded-xl border border-primary/20 bg-background/95 backdrop-blur shadow-2xl overflow-hidden">
           {/* Header */}
           <div className="flex items-center gap-2 px-3 py-2 border-b border-border/40 bg-secondary/10">
             <div className={`h-2 w-2 rounded-full ${inVoice ? 'bg-green-500 animate-pulse' : 'bg-muted-foreground/40'}`} />
@@ -307,11 +302,6 @@ export function VoiceChat() {
                 No one in voice yet
               </p>
             )}
-            {!canUseMicrophone && (
-              <p className="text-[10px] text-amber-400/80 text-center px-2 pb-2">
-                Microphone access requires HTTPS or localhost.
-              </p>
-            )}
           </div>
 
           {/* Controls */}
@@ -351,7 +341,6 @@ export function VoiceChat() {
                 size="sm"
                 className="w-full h-7 text-xs bg-green-600 hover:bg-green-700 text-white"
                 onClick={() => joinVoice()}
-                disabled={!canUseMicrophone}
               >
                 <Phone className="h-3 w-3 mr-1" /> Join Voice
               </Button>
@@ -363,6 +352,7 @@ export function VoiceChat() {
       {/* ── FAB ── */}
       <button
         onClick={() => setIsOpen(o => !o)}
+        aria-label="Toggle Voice Chat"
         className={`
           h-12 w-12 rounded-full shadow-lg border-2 flex items-center justify-center
           transition-all duration-200 hover:scale-110 relative

@@ -5,7 +5,6 @@ const crypto = require('crypto');
 const { normalizeBossPhases } = require('../services/bossPhases');
 const { projectInitiativeState } = require('../lib/clientStateProjection');
 const { getPermissions } = require('../lib/permissions');
-const { getAutomationRules } = require('../lib/automationRules');
 
 // ---- Encounters CRUD ----
 
@@ -133,7 +132,7 @@ router.post('/:id/duplicate', (req, res) => {
 router.get('/tracker', (req, res) => {
     try {
         res.json(projectInitiativeState(getTrackerState(), {
-            role: 'public',
+            role: 'dm',
             permissions: getPermissions(db),
         }));
     } catch (err) {
@@ -172,13 +171,8 @@ function spawnMonster(monsterData) {
 function startEncounter(encounterId, partyCharacters) {
     db.prepare('DELETE FROM initiative_tracker').run();
 
-    const encounter = db.prepare('SELECT * FROM encounters WHERE id = ?').get(encounterId) || {
-        id: null,
-        name: 'Ad Hoc Encounter',
-        monsters: '[]',
-        automation_presets_json: '[]',
-    };
-    const resolvedEncounterId = encounter.id ?? null;
+    const encounter = db.prepare('SELECT * FROM encounters WHERE id = ?').get(encounterId);
+    if (!encounter) return null;
 
     const monsters = JSON.parse(encounter.monsters);
     const insertStmt = db.prepare(`
@@ -210,7 +204,7 @@ function startEncounter(encounterId, partyCharacters) {
             insertStmt.run(
                 displayName, 'monster', initRoll,
                 monster.hp || 10, monster.hp || 10, monster.ac || 10,
-                monster.is_hidden ? 1 : 0, sortOrder++, null, resolvedEncounterId, instanceId,
+                monster.is_hidden ? 1 : 0, sortOrder++, null, encounterId, instanceId,
                 monster.stats ? JSON.stringify(monster.stats) : null,
                 JSON.stringify(bossPhases), bossPhases[0]?.name || null,
             );
@@ -221,7 +215,7 @@ function startEncounter(encounterId, partyCharacters) {
         insertStmt.run(
             pc.name, 'pc', 0,
             pc.current_hp, pc.max_hp, pc.ac,
-            0, sortOrder++, pc.id, resolvedEncounterId, crypto.randomUUID(),
+            0, sortOrder++, pc.id, encounterId, crypto.randomUUID(),
             null, '[]', null,
         );
     }
@@ -242,7 +236,7 @@ function startEncounter(encounterId, partyCharacters) {
                 typeof preset.effects_json === 'string' ? preset.effects_json : JSON.stringify(preset.effects_json || []),
                 typeof preset.targets_json === 'string' ? preset.targets_json : JSON.stringify(preset.targets_json || '"party"'),
                 preset.description || '',
-                resolvedEncounterId
+                encounterId
             );
         }
     }
@@ -259,8 +253,6 @@ function resortTracker() {
 
 function getTrackerState() {
     const tracker = db.prepare('SELECT * FROM initiative_tracker ORDER BY sort_order ASC').all();
-    const automationRules = getAutomationRules(db);
-    const bloodiedThreshold = automationRules.bloodiedThresholdPercent / 100;
     return tracker.map(entity => {
         let conditions = [];
         let buffs = [];
@@ -284,10 +276,6 @@ function getTrackerState() {
         }
         let bossPhases = [];
         try { bossPhases = JSON.parse(entity.boss_phases_json || '[]'); } catch (_e) {}
-        const hpRatio = entity.max_hp > 0 ? entity.current_hp / entity.max_hp : 0;
-        const isBloodied = automationRules.bloodiedDetection
-            && entity.current_hp > 0
-            && hpRatio <= bloodiedThreshold;
 
         return {
             ...entity,
@@ -296,12 +284,10 @@ function getTrackerState() {
             concentrating_on,
             stats_json: parsedStats,
             boss_phases: bossPhases,
-            is_bloodied: isBloodied,
             // HP Ghosting: if hidden or monster, we can flag it for the frontend to obscure
             hp_status: entity.current_hp <= 0 ? 'Dead' :
-                       hpRatio <= 0.25 ? 'Critical' :
-                       isBloodied ? 'Bloodied' :
-                       hpRatio <= 0.5 ? 'Wounded' : 'Healthy'
+                       (entity.current_hp / entity.max_hp <= 0.25) ? 'Critical' :
+                       (entity.current_hp / entity.max_hp <= 0.5) ? 'Bloodied' : 'Healthy'
         };
     });
 }

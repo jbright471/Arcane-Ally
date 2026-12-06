@@ -678,9 +678,7 @@ function resolveCurrentAC(character, activeBuffs = [], activeConditions = [], al
   for (const buff of dedupedBuffs) {
     const name = (buff.name || '').toLowerCase();
     const effect = BUFF_EFFECTS[name];
-    const hasExplicitAcModifier = buff.modifierType === 'flatBonus'
-      && (buff.statAffected || '').toLowerCase().includes('ac');
-    if (effect?.acBonus && !hasExplicitAcModifier) {
+    if (effect && effect.acBonus) {
       acFlatBonus += effect.acBonus;
       breakdown.push({ source: name, type: 'buff', value: effect.acBonus });
     }

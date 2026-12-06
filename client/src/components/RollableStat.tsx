@@ -1,4 +1,4 @@
-import { type AbilityScore, type ProficiencyLevel, type Character } from '../types/character';
+import { type RollIndicator, type AbilityScore, type ProficiencyLevel, type Character } from '../types/character';
 import socket from '../socket';
 import { cn } from '../lib/utils';
 import { toast } from 'sonner';
@@ -70,7 +70,7 @@ export function RollableStat({
     autoFails?: string[];
   };
 }) {
-  const characterName = character?.name || 'Someone';
+  const characterName = character.name || 'Someone';
   // Resolve effective proficiency from either prop
   const effectiveProfLevel: ProficiencyLevel | 'none' =
     proficiencyLevel ?? (proficient ? 'proficiency' : 'none');
@@ -78,17 +78,16 @@ export function RollableStat({
   let indicator: 'advantage' | 'disadvantage' | 'auto-fail' | 'incapacitated' | null = null;
   let modObj: any = null;
   
-  const rollModifiers = character?.rollModifiers;
-  if (rollModifiers) {
+  if (character.rollModifiers) {
     const rt = rollType.toLowerCase();
     if (rt.includes('attack')) {
-      modObj = rollModifiers.attacks;
+      modObj = character.rollModifiers.attacks;
     } else if (rt.includes('initiative')) {
-      modObj = rollModifiers.initiative;
+      modObj = character.rollModifiers.initiative;
     } else if (rt.includes('saving throw') || rt.includes('save')) {
-      modObj = ability ? rollModifiers.saving_throws?.[ability] : null;
+      modObj = ability ? character.rollModifiers.saving_throws[ability] : null;
     } else {
-      modObj = ability ? rollModifiers.ability_checks?.[ability] : null;
+      modObj = ability ? character.rollModifiers.ability_checks[ability] : null;
     }
 
     if (modObj) {
@@ -108,7 +107,6 @@ export function RollableStat({
       const reason = modObj.reasons.join('; ');
       socket.emit('dice_roll', {
         actor: characterName,
-        characterId: Number(character.id),
         sides: 20,
         count: 1,
         modifier,
@@ -164,7 +162,6 @@ export function RollableStat({
     if (isHiddenRoll) {
       socket.emit('server_dice_roll', {
         actor: characterName,
-        characterId: Number(character.id),
         sides: 20,
         modifier,
         label: `${label}${reasonTag}`,
@@ -187,7 +184,6 @@ export function RollableStat({
 
     socket.emit('dice_roll', {
       actor: characterName,
-      characterId: Number(character.id),
       sides: 20,
       count: isAdvantage || isDisadvantage ? 2 : 1,
       modifier,

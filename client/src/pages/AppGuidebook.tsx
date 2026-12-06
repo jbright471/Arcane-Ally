@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 /**
  * AppGuidebook — the master documentation hub for Arcane Ally.
  * Split-pane layout: sidebar navigation on the left, content on the right.
@@ -5,7 +6,7 @@
  * DMs, core mechanics, AI/homebrew, host setup, and troubleshooting.
  */
 
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
@@ -52,6 +53,10 @@ Unlike static character sheets, Arcane Ally is **event-driven**. When the DM dea
 - **The Compendium** is your homebrew library plus a searchable gateway to the entire 5e SRD — monsters, spells, and items at your fingertips
 - **Actionable AI** — the AI Lore Console generates items, monsters, and NPCs with interactive buttons to inject them directly into the live game state
 - **Voice Chat** — built-in WebRTC voice communication, no external apps needed
+
+## First-Session Guidance
+
+On the Dashboard, **First-session guide** offers setup links. It opens automatically after a signed-in DM connects and the party has loaded empty. You can dismiss or reopen it. Opening a page does not mark a step complete. Players should ask their DM for a private character link.
 
 ## Quick Start
 
@@ -117,7 +122,7 @@ Start here when you know what you want to do but not where Arcane Ally put the b
 
 > **Where to go:** \`Arcane Codex -> Host/Admin -> Self-Hosting & Deployment\`
 
-Players do not need hosting knowledge. The host should configure \`server/.env\`, start the backend, start the frontend, and make sure the DM PIN and database storage are safe. A new checkout begins with no characters or campaign data.`,
+Players do not need hosting knowledge. The host should configure \`.env\`, start the backend, start the frontend, and make sure the DM PIN and database storage are safe.`,
   },
   {
     id: 'importing',
@@ -154,7 +159,7 @@ If you have a PDF character sheet, you can parse it using the local AI:
 
 If you are not using D&D Beyond or a PDF, you can manually build your character sheet:
 
-1. Click **New Character** in the sidebar (or click the button in the Import page).
+1. Open **New Character**. If prompted, sign in with your DM PIN. The creation form opens on the same page.
 2. Enter your character's name, class, level, Max HP, Armor Class (AC), and Speed (in feet).
 3. Adjust the six primary **Ability Scores** using the interactive sliders (values range from 1 to 30).
 4. Click **Create Character** to save your sheet. You can edit equipment, spells, and other features directly in your sheet at any time.
@@ -191,11 +196,23 @@ Your character sheet is divided into panels:
 - **Inventory** — Equipment and items, with the ability to parse item descriptions via AI
 - **Conditions** — Active conditions displayed as removable badges
 
+## Character Cards and DM Inspection
+
+> **Where to go:** \`Dashboard or Party Lobby -> character card\`
+
+- **Open your sheet** — click the card, or focus the card itself and press **Enter** or **Space**.
+- **Use a card action** — when signed in as DM, use **Tab** to focus **Combat State Inspector**, **Effect History**, or **Character options**. **Enter** or **Space** activates that control without opening the surrounding character sheet.
+- **Combat State Inspector** — choose the eye button to read final AC, ability-score totals and modifiers, their source rows, and active conditions. Source rows can include overrides, so they are not all bonuses to add together. Inspection does not change character state. Close and reopen it for fresh values or to retry a failed load.
+- **Effect History** — choose the clock button to read up to five recent effects for that character.
+- **Character options** — the three-dot menu offers **Break Concentration** when the character is concentrating; otherwise it shows **Not concentrating**. **Escape** closes the menu and returns focus to its button.
+
 ## Real-Time Indicators
 
 - **HP Bar** flashes red on damage, green on healing
 - **Condition Badges** appear/disappear in real-time when the DM applies or removes them
-- **The Effect Stream** (bottom-right) shows a live feed of all game events across the party
+- **Table tools** sit together at the bottom of the main app: Effects, Rules Sage, and Voice. Open a tool to see its panel; close the panel to return to the compact controls.
+- **Rules Sage keyboard access** — opening the non-modal panel focuses **Close Rules Sage**. Use that button or press **Escape** inside the panel to close it and return focus to its launcher. Your messages and unsent draft stay available when you reopen it; you can still move focus to the rest of the table.
+- **The Effect Stream** shows the events available to your current view
 - **Voice indicators** show who is currently speaking in voice chat
 
 ## Contextual Help
@@ -213,7 +230,7 @@ For deeper help, open **Guide** from the sidebar and search for the task you are
 
 This section is for the person hosting Arcane Ally. Players can skip it and use the app URL their DM provides.
 
-Arcane Ally is designed for your own hardware or home server. Campaign state and SQLite data stay on that host. AI prompts go to the Ollama endpoint you configure; D&D Beyond imports and Open5e searches contact those external services only when you use them.
+You host the app and campaign database on your own hardware. AI requests go to your configured Ollama endpoint; keep that endpoint on hardware you control for local processing. D&D Beyond imports and Open5e compendium searches require internet access when you use them.
 
 ## Architecture Pipeline
 
@@ -221,85 +238,86 @@ The application uses a lightweight **Client-Server-WebSocket** architectural pip
 - **Frontend Client**: A responsive single-page React app that communicates with the server via REST APIs and WebSockets.
 - **Backend API Server**: A Node.js Express server that manages SQLite storage, processes rules, and acts as the WebSocket coordinator.
 - **WebSocket Gateway**: Powered by Socket.io, providing instantaneous bidirectional state sync between players and DMs.
-- **Local AI Layer**: Integrates with a local running instance of **Ollama** for PDF character parsing and homebrew generation.
+- **AI Layer**: Connects to the **Ollama** endpoint you configure for PDF character parsing and homebrew generation.
 
 ## Local Quick Start
 
-Arcane Ally can run as a development pair or behind your own Portainer/Compose/reverse-proxy stack. The repository includes a multi-stage \`Dockerfile\`, but no public \`docker-compose.yml\`.
+Arcane Ally can run as a local development pair or behind your own Portainer/Compose/reverse-proxy stack. The checked-in repository currently includes a production \`Dockerfile\`, but no \`docker-compose.yml\`.
 
 1. **Clone the Repository**: Ensure you have downloaded the project files.
-2. **Configure Environment Variables**: Create a \`.env\` file for the backend:
+2. **Configure Environment Variables**: Copy \`server/.env.example\` to \`server/.env\` and set your own values. Replace the PIN placeholder before starting:
    \`\`\`env
    PORT=3001
-   DM_PIN=1234
-   JSON_BODY_LIMIT=15mb
+    NODE_ENV=development
+    DM_PIN=replace-with-your-own-unique-long-pin
+    ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3001
    OLLAMA_URL=http://localhost:11434
-   OLLAMA_MODEL=mistral-small:24b
    # Optional: DB_PATH=/absolute/path/to/dnd.db
    \`\`\`
 3. **Start the Backend**:
    \`\`\`bash
-   cd server && npm ci && npm start
+    cd server
+    npm ci
+    npm start
    \`\`\`
 4. **Start the Frontend**:
    \`\`\`bash
-   cd client && npm ci --legacy-peer-deps && npm run dev
+    cd client
+    npm ci
+    ARCANE_BACKEND_URL=http://localhost:3001 npm run dev
    \`\`\`
+    In PowerShell, use this in the frontend terminal instead:
+    \`\`\`powershell
+    cd client
+    npm ci
+    $env:ARCANE_BACKEND_URL = 'http://localhost:3001'
+    npm run dev
+    \`\`\`
 5. **Access the Interface**:
    - **Frontend App**: Open your browser to \`http://localhost:5173\`.
    - **Backend API / Socket.io Gateway**: Running at \`http://localhost:3001\`.
 
-## First Run
+The local frontend command forwards both \`/api\` and \`/socket.io\` to your backend. Without \`ARCANE_BACKEND_URL\`, Vite targets the container address \`http://dnd-party-sync-backend:3001\`.
 
-The public repository contains no campaign database, characters, maps, notes, loot, or combat history. The backend creates an empty database at \`DB_PATH\` and applies schema migrations when it starts. Create or import the first character, then open **DM Dashboard** and enter the configured DM PIN.
+For production, set \`NODE_ENV=production\`, use a unique, varied **DM_PIN** of at least 12 characters, and set **ALLOWED_ORIGINS** to the exact comma-separated browser origins serving your app, including scheme and port where needed. Wildcards and URLs with paths are rejected; missing or invalid production settings prevent startup.
 
-The main **Start Combat** control can create an ad hoc party encounter even when the Encounter Library is empty.
-
-The checked-in Vite proxy expects a backend service named \`dnd-party-sync-backend\`. For host-only development, point both proxy targets in \`client/vite.config.ts\` to \`http://localhost:3001\`.
-
-For Portainer or Compose deployments, serve the frontend separately and route \`/api\` plus \`/socket.io\` traffic to the backend service on port \`3001\`. The current Docker image starts the backend; although it builds and copies \`client/dist\`, Express does not serve those files.
+For Portainer or Compose deployments, map frontend traffic to the Vite/static frontend service and route \`/api\` plus \`/socket.io\` traffic to the backend service on its configured port (default \`3001\`).
 
 ## Host Checklist
 
-- Change the sample **DM_PIN** before inviting players.
+- Replace the **DM_PIN** placeholder with your own unique value before starting or inviting players.
 - Keep real \`.env\` files private.
 - Keep SQLite database files out of Git.
 - Back up the database before major updates.
-- Do not port-forward Arcane Ally directly to the public internet. Use a VPN or an authenticated reverse proxy for remote play.
-- Confirm the backend starts on port **3001**.
+- Confirm the backend starts on your configured **PORT** (default **3001**).
 - Confirm the frontend loads on port **5173** or your production domain.
-- Confirm Ollama is reachable if you want AI features.
-- Confirm \`OLLAMA_MODEL\` names a model installed on that Ollama host.
+- Confirm the backend can reach your configured **OLLAMA_URL** if you want AI features.
 - Use HTTPS if players need browser microphone access for voice chat.
-
-## DM Authentication Boundary
-
-DM login creates a session token used by selected automation, timeline, sync-audit, and DM-control requests. A successful login replaces the previous token, so another DM tab may need to enter the PIN again.
-
-Arcane Ally does not provide full user accounts, tenant isolation, rate limiting, or authorization on every mutation route. The DM token is not a replacement for VPN or reverse-proxy authentication on a remotely accessible deployment.
 
 ## WebRTC Voice Chat Security
 
 > [!WARNING]
 > WebRTC voice chat utilizes browser-level microphone access. For security, modern browsers **restrict microphone access to secure contexts (HTTPS or localhost)**. 
 
-If you are hosting Arcane Ally on a home server (e.g. \`http://192.168.1.50:5173\`) for remote or local players, you must secure the connection with an HTTPS certificate (such as a reverse proxy with Let's Encrypt or self-signed certs) for WebRTC voice communication to function. On an insecure origin, Arcane Ally explains the requirement and disables **Join Voice**.
-- **Localhost Rule**: Voice chat will work fine on \`http://localhost\` without any additional configuration.
-- **Remote Host Rule**: Remote connections *must* go through \`https://\` to allow microphone prompts.
+For LAN or remote access, serve the app over HTTPS with a certificate your browser trusts. Opening a plain HTTP LAN address does not normally permit microphone access.
+- **Localhost**: Browsers allow microphone requests on \`http://localhost\` without HTTPS.
+- **Permission and connectivity**: You still need to allow microphone access, and peers need a working network connection. A secure context alone does not guarantee a voice connection.
 
-## Required Port Configurations
+## Service Ports and Proxy Routing
 
-Allow only the ports required inside your trusted network or through your authenticated reverse proxy:
+These are the default service ports; your container or reverse-proxy mappings may differ. Your frontend proxy needs access to the backend, and the backend needs access to your configured Ollama endpoint:
 - **5173**: Default React frontend client port.
 - **3001**: Backend HTTP/Express API and Socket.io gateway port.
 - **11434**: Default Ollama API port (if running Ollama on the same server).
 
+Keep backend and Ollama endpoints private. Serve browser traffic through your selected frontend/reverse-proxy address, routing \`/api\` and \`/socket.io\` to the backend. These service ports are not a checklist of ports to expose to the internet.
+
 ## Production Container Telemetry & Health Checks
 
-For robust deployment monitoring, Arcane Ally comes configured with container health monitoring and telemetry:
+The production image includes a healthcheck and a telemetry endpoint:
 - **Telemetry Endpoint**: The \`/api/health\` endpoint serves server uptime and raw V8 engine memory usage figures (\`rss\`, \`heapTotal\`, \`heapUsed\`).
-- **Memory Loop Guard**: An automated Node-based healthcheck script (\`healthcheck.js\`) queries the telemetry endpoint and exits with code 1 if heap memory consumption exceeds a threshold of 500MB (preventing infinite loop memory exhaustion).
-- **Lightweight 3-Stage Container**: The \`Dockerfile\` discards build dependencies such as \`g++\`, \`make\`, and \`python3\` from the final backend runner.`,
+- **Healthcheck result**: The Node healthcheck script exits with code 1 for a failed response or connection, invalid JSON, or \`heapUsed\` above 500 MiB. Docker marks the container unhealthy after its configured failed checks. This does not stop the main server or prevent a memory leak; restart and recovery behavior depends on your host's configuration.
+- **Lightweight 3-Stage Container**: The production \`Dockerfile\` is optimized into three build stages, completely discarding heavy build dependencies like \`g++\`, \`make\`, and \`python3\` from the final stage runner, dropping the final image footprint.`,
   },
 
   // ── Player Guide ───────────────────────────────────────────────────
@@ -550,39 +568,7 @@ This separation keeps mistakes fixable.
 
 ## Offline Replays
 
-If your connection drops, HP changes can queue locally. When you reconnect, Arcane Ally replays those session changes to the server so the table catches up. The queued change stays on your device until the server confirms it was received.`,
-  },
-  {
-    id: 'safe-command-retries',
-    title: 'Safe Retries & Duplicate Protection',
-    category: 'core-mechanics',
-    icon: Shield,
-    content: `# Safe Retries & Duplicate Protection
-
-Arcane Ally protects state-changing actions from running twice when Wi-Fi drops or a browser reconnects.
-
-## What You Need to Do
-
-Nothing special. Click an action once and let Arcane Ally handle delivery.
-
-1. Your browser gives the action a unique command ID and remembers the campaign version it saw.
-2. The server checks whether the campaign or affected targets changed, then saves the game change, audit record, and result together.
-3. If the browser retries that same command, the server returns the saved result instead of applying it again.
-4. If an old command ID arrives with different details, the server rejects it.
-
-> **Example:** You take 12 damage and the server applies it, but the acknowledgement is lost. Your browser retries. Arcane Ally recognizes the command ID and does **not** deal another 12 damage.
-
-## Actions Protected Now
-
-The shared safety boundary covers state-changing REST requests and registered real-time commands, including character resources, effects, combat, initiative, maps, notes, loot, voting, permissions, automation, homebrew, and world changes.
-
-The DM's Effect Timeline, Action Log, command result, and reconnect update are written in the same transaction as these changes. Multi-target effects apply to everyone or roll back completely. You will not get a state change with a missing audit entry, or an audit entry for a rolled-back change.
-
-When a browser reconnects, it asks for updates after the last campaign version it received. If those updates are no longer retained, the server sends a fresh player-safe or DM-safe snapshot.
-
-## Offline HP
-
-HP changes made during a disconnect wait in the browser's local queue. Arcane Ally removes each queued change only after the server acknowledges it. A temporary network failure keeps it for another retry; a permanent rules rejection is removed so it does not retry forever.`,
+If your connection drops, HP changes can queue locally. When you reconnect, Arcane Ally replays those session changes to the server so the table catches up.`,
   },
   {
     id: 'equipment-inventory',
@@ -662,8 +648,6 @@ To prevent rule abuse, the engine intercepts and enforces equipment stacking lim
 
 The DM Dashboard's **God-Eye View** is your real-time party overview. Every character in the party appears as a compact card showing:
 
-> **Where to go:** Open **DM Dashboard** from the sidebar, then enter the host's DM PIN. Arcane Ally validates saved DM sessions before showing protected controls; if the session has expired, the PIN screen appears again.
-
 - **Name, Class, and Level**
 - **HP Bar** with current/max values — color-coded (green → red as HP drops)
 - **AC** value
@@ -680,7 +664,7 @@ HP changes are **bidirectional and instant**:
 4. The character's card flashes **red** (damage) or **green** (healing)
 5. The Event Timeline records the change with actor, target, amount, and damage type
 
-Changes are broadcast immediately; observed timing depends on the host, browser, and network.
+> **Latency:** Changes typically appear on all screens within 50-100ms on a local network.
 
 ## Quick Condition Management
 
@@ -691,50 +675,10 @@ Blinded, Charmed, Deafened, Frightened, Grappled, Incapacitated, Invisible, Para
 ## The Audit Trail
 
 Every action you take is recorded in two places:
-- **Effect Timeline** — the append-oriented combat ledger, grouped by round; undo adds a correction and marks the original as reversed
+- **Effect Timeline** — the immutable event store, grouped by round
 - **Audit Log** — human-readable descriptions of every mutation
 
 You can **reverse** any event from the Audit Log by clicking the undo button. This applies the inverse operation (e.g., reversing damage heals the target for the same amount).`,
-  },
-  {
-    id: 'player-state-preview',
-    title: 'Preview as a Player',
-    category: 'dm-tasks',
-    icon: Eye,
-    content: `# Preview as a Player
-
-Use **Player-State Preview** when a player says something is missing, visible when it should be hidden, or blocked by permissions.
-
-## Open a Preview
-
-> **Where to go:** \`Sidebar -> DM Dashboard -> God-Eye View -> monitor icon on a character card\`
-
-1. Open **DM Dashboard** and enter the DM PIN.
-2. Find the character in **God-Eye View**.
-3. Click the small **monitor icon** beside that character's notes icon.
-4. A separate tab opens with a gold **Previewing as [character]** banner.
-5. Keep both tabs open. The preview updates live while you change the encounter or permissions in the DM tab.
-
-You can preview any character, even when that player is disconnected.
-
-## What the Preview Shows
-
-- The selected player's complete character state
-- The party summaries visible to that player
-- Initiative order and only permitted monster health
-- Effects relevant to that player
-- Current campaign permissions
-- Shared notes, loot, and revealed map information
-
-## What It Never Shows
-
-- Hidden monsters or hidden map tokens
-- Undiscovered or DM-only map markers
-- Monster stat blocks and future boss phases
-- Private DM prep notes or pending character imports
-- Buttons that change campaign state
-
-The server removes protected data before sending the preview. The page is not a DM screen with controls covered up. Preview links expire after 15 minutes; open a fresh one from God-Eye View when needed.`,
   },
   {
     id: 'ai-lore-console',
@@ -818,11 +762,42 @@ The **Player Miniature Sidebar** (toggled via the **Miniatures** button in the h
 - **Interactive Spell Slots**: Display slot pips. Clicking pips allows DMs and players to quickly use (fill) or restore (clear) spell slots, emitting a WebSocket event to keep all views synchronized.
 - **Quick Adjustments**: Hit points can be modified instantly with \`-5\` and \`+5\` quick update buttons.
 
+## Play Without a Map
+
+> **Where to go:** Battlemap
+
+When no map is active, Battlemap shows the current round, initiative order, active turn, and party in a read-only encounter board. Sign in as DM for your permitted private details. Opening the page does not create or synchronize map tokens. Activate a map to return to the map view.
+
+The public Battlemap page explains the three access modes: DM control, a character-specific player companion link, and a read-only cast link for shared displays. Links keep their credentials private instead of printing them on the handoff page.
+
+When a map is active, defense chips show Armor Class and conditions only when the server included those fields for the current audience. If a realtime map snapshot is malformed or incompatible, Battlemap rejects it and offers a read-only fresh-snapshot request instead of rendering partial token state.
+
+### Read the Token Legend
+
+- Exact HP stays visible when your view is allowed to receive it. Otherwise, a supplied **Healthy**, **Bloodied**, **Critical**, or **Dead** label can appear in the legend and the token's accessible description.
+- A label does not reveal an HP total or percentage. Missing or unrecognized health information is not treated as Healthy.
+- Choose **About this legend** beside **Token legend** for an explanation of the values supplied to your view. A missing AC, condition, or health badge does not establish that the value is empty or hidden.
+- Close the help with **Close legend help**, **Escape**, or a click outside it. This help does not change tokens, campaign settings, or access permissions.
+- Select a name in the legend to spotlight that token, including one covered by another token. Use **Enter**, **Space**, or a tap. Select it again, choose **Clear spotlight**, or press **Escape** to clear it. Spotlight stays on your screen and does not move tokens or reveal private details.
+
+### Preview a DungeonDraft / UVTT File
+
+> **Where to go:** \`Battlemap -> Preview a UVTT file\` after signing in as DM
+
+1. Expand **Preview a UVTT file** and choose a \`.uvtt\` or \`.dd2vtt\` file.
+2. Review the receipt's grid dimensions, pixel dimensions, wall paths and points, portals, and lights.
+3. Read the review notes for unsupported fields or scene elements that are only counted.
+
+Preview accepts a file up to 16 MB with an embedded PNG up to 10 MB. It checks the file and returns a receipt; it does not show a rendered map, import walls or lighting, save a map, activate it, or move tokens. Portals and lights are counted for review only. A rejected file leaves your campaign unchanged; fix the reported input problem and choose it again.
+
+During a disconnect, wait for the connection and fresh state to return. The board avoids presenting stale combat state as current.
+
 ## Encounter Cast View
 
-For an immersive in-person table experience, open \`/encounter/:id/cast\` on a secondary monitor or TV. This view is read-only and updates live.
+For an immersive in-person table experience, use **Cast Link** in the DM Command Center and open the generated link on a secondary monitor or TV. The credential is stored for that tab only, and the view is read-only and updates live.
 
-- Party members show exact HP.
+- Party members show exact HP when shared; withheld values appear as **Health not shared**.
+- A revoked or expired cast link requires a new link from the DM. A cast tab stays read-only even in a browser where the DM is signed in.
 - Revealed monsters show a broad health label instead of exact HP, maximum HP, or AC.
 - Monsters hidden with the **eye** control do not appear at all.
 - Private sheets, future boss phases, effect details, notes, and DM tools are never sent to the cast view.
@@ -847,7 +822,7 @@ To apply an effect to multiple combatants at once:
 4. Add one or more effect rows: **Damage** (value + type), **Heal**, or **Condition**
 5. Click **Apply** — this invokes the secure POST \`/api/v1/effects/bulk-apply\` REST API, passing the DM Authorization token header.
 
-The server validates every requested target, checks campaign and target versions, and applies the entire effect set in one database transaction. If any target fails, nobody is changed. All events from the same AoE share a **group ID** in the Effect Timeline, which supports a grouped undo.
+The server calculates effects concurrently and writes target updates inside nested transaction savepoints. If a condition validation fails on a single target, only its rollback occurs, letting other targets update successfully. Results appear per-target in the modal summary. All events from the same AoE share a **group ID** in the Effect Timeline.
 
 ## Quick Actions (DM)
 
@@ -935,8 +910,6 @@ Click **Automation** in the DM Dashboard header, then choose **Policies**. These
 - **Apply Unconscious at 0 HP** — adds Unconscious when damage reduces a character to 0 HP
 - **Clear Unconscious After Healing** — removes that condition when healing raises HP above 0
 - **Concentration Cleanup** — drops concentration and linked buffs at 0 HP
-- **Bloodied Detection** — marks living combatants and records an event when they cross the configured percentage of maximum HP
-- **Bloodied Threshold** — sets that percentage; the default is 50%
 
 ### Combat Flow
 
@@ -949,24 +922,8 @@ Click **Automation** in the DM Dashboard header, then choose **Policies**. These
 - **Turn Triggers** — enables configured start-of-turn and end-of-turn presets
 - **Aura Processing** — enables configured aura effects
 - **Reactive Item Handlers** — enables curated reactions such as Retributive Healing
-- **Modifier Propagation** — applies temporary buffs and auras to calculated stats and rolls; turning it off leaves the buffs visible but pauses their math
-- **Ammunition Tracking** — consumes only ammunition that a manual weapon explicitly names
 
-### Combat History
-
-- **Keep All** — stores every archived encounter until the host removes it
-- **Keep Encounters** — retains only the newest number of archived encounters you choose
-- **Keep Days** — removes archived encounters older than the number of days you choose
-
-Pruning never removes the current encounter. It runs after an encounter is archived and when the retention setting changes.
-
-Most existing behavior is enabled by default so campaigns keep working after an upgrade. **Ammunition Tracking is off by default**, and combat history defaults to **Keep All**. Turning off a policy affects the next matching action; it does not reverse changes already applied.
-
-## Link Ammunition Before Enabling Tracking
-
-> **Where to go:** \`Character Sheet -> Actions -> Add/Edit Manual Weapon -> Properties -> Ammunition\`
-
-Enter the **Inventory Ammunition Name** exactly as it appears in the inventory, such as \`Arrows\`, and set **Used per Attack**. Then enable **Automation -> Policies -> Ammunition Tracking**. Unlinked weapons never consume items, and an attack is rejected if the linked quantity is too low.
+All policies are enabled by default so existing campaigns keep their current behavior after upgrading. Turning off a policy affects the next matching action; it does not reverse changes already applied.
 
 ## Access Control Matrix
 
@@ -994,9 +951,19 @@ Click any cell to activate it. Unavailable combinations (e.g. "Approval" for a b
 
 > **DM actions always bypass all restrictions.** Permission checks only apply to player-initiated socket events.
 
-## Safe Command Delivery
+## Idempotency Guards
 
-See **Safe Retries & Duplicate Protection** under Core Mechanics for universal mutation safety, offline HP behavior, version conflicts, and reconnect recovery.
+Idempotency guards are duplicate-click protection.
+
+Sometimes a browser reconnects, a player double-clicks, or a network message gets resent. Arcane Ally gives each important action a one-time receipt number.
+
+If the same receipt arrives twice, the server ignores the duplicate. This prevents:
+
+- Damage applying twice
+- Buffs being added twice
+- Loot being claimed twice
+
+You do not need to manage this manually. If something still looks wrong, check the Audit Log and undo the event.
 
 ## Event Reversal
 
@@ -1079,10 +1046,10 @@ Arcane Ally includes **built-in WebRTC voice communication**—no Discord, TeamS
 
 ## Joining Voice
 
-The Voice Chat widget is accessible on every page from the floating microphone button.
-1. Click the **microphone button** to open the voice drawer.
+The main app groups Voice with Effects and Rules Sage in the bottom table-tools dock.
+1. Open **Voice Chat** to expand the voice panel.
 2. Click **Join Voice** and allow microphone access when the browser asks.
-3. Use **Mute**, **Deafen**, or **Leave Voice** as needed. Each connected player's volume can be adjusted with the slider beneath their name.
+3. Use **Mute**, **Deafen**, and the per-participant volume controls while connected; use **Leave** to exit the room.
 
 ## Browser Microphone Permissions
 
@@ -1093,7 +1060,7 @@ When joining for the first time, your browser will display a permission prompt a
 > [!IMPORTANT]
 > **HTTPS Context Requirement**: Because microphone access is a sensitive browser feature, modern web browsers **strictly block microphone prompts in insecure HTTP contexts** unless accessing the app via \`http://localhost\`.
 > 
-> If you are hosting the server on a home machine (e.g. \`http://192.168.1.100:5173\`) for remote friends, you *must* access the app via a secure **HTTPS** address (utilizing a reverse proxy like Nginx or Caddy with Let's Encrypt certificates) for microphone prompts to appear. On insecure IP-based HTTP, the drawer explains the requirement and **Join Voice** remains disabled.
+> If you are hosting the server on a home machine (e.g. \`http://192.168.1.100:5173\`) for remote friends, you *must* access the app via a secure **HTTPS** address (utilizing a reverse proxy like Nginx or Caddy with Let's Encrypt certificates) for microphone prompts to appear. If accessed via insecure IP-based HTTP, the microphone will remain locked.
 
 ## Visual Speaking Indicators
 
@@ -1124,9 +1091,9 @@ Ask your DM to share the companion URL for your character. They can generate it 
 2. Clicks the **📱 phone icon** in the sheet header
 3. The URL is copied to clipboard — they send it to you
 
-The URL looks like: \`http://[server-address]/companion/3\`
+The generated URL includes a private access credential after the \`#\` fragment. Treat it like a password and send it only to that character's player.
 
-Open it on your phone. It connects to the same live session — no login required.
+Open it on your phone. Arcane Ally removes the credential from the visible URL, keeps it in that tab's session storage, and connects it only to the character authorized by the DM. If the link was revoked or replaced, ask the DM for a fresh one.
 
 ## What You See
 
@@ -1187,6 +1154,10 @@ Navigate to **World Map** from the sidebar to see the shared overworld. The DM c
 - **Discovery mode** — markers can be hidden until the DM reveals them
 - **Token sync** — the DM can sync map tokens to track party position
 
+### Private Scene Notes
+
+DMs can open a marker and choose **Open private prep** to keep scene-specific plans. Notes remain private even when their marker is visible. Map editing requires your actual DM session.
+
 ## The World Panel
 
 The **World Panel** appears in the DM Dashboard and shows:
@@ -1213,19 +1184,22 @@ The **Quest Tracker** is visible to all players and managed by the DM:
 
 ## DM Prep Panel
 
-Click **Prep Notes** in the DM Dashboard header to open the Prep Panel. This is your private notepad for session planning:
+Click **Prep Notes** in the DM Dashboard header. Sign in as DM to read or edit these private notes.
 
-- **Per-character notes** — click the sticky note icon on any character card in the God-Eye View to open notes specific to that character
-- **Per-encounter notes** — click the sticky note icon next to the Encounters button for encounter-specific prep
-- **General notes** — the default view for miscellaneous session prep
-- **Context filtering** — notes are tagged by type and filtered automatically based on where you opened them
+- **Find a note** — search its title or content, or select a tag filter. The entry point determines the context filter.
+- **Link a note** — type **@** and part of its title. Choose with the arrow keys and Enter, or click a suggestion. Save, then follow the link from the preview. Renaming a target keeps the link working; deleted targets show **note unavailable**.
+- **Keep your draft** — switching notes or following a reference retains unsaved edits while the panel stays open. Click **Save** to persist them. Closing with unsaved edits asks whether to discard them; drafts do not survive a page reload.
+- **Scene prep** — open a World Map marker, then choose **Open private prep**. New notes belong to that marker; other markers keep their own lists. References can still lead to notes outside the current scene.
+- **Other entry points** — the character sticky-note buttons open general prep, and the Encounters sticky-note button opens encounter-type prep. These entry points are type filters, not unique character or encounter attachments.
+
+Private prep is separate from shared Party Notes. It is not sent to player or cast audiences. A lost or expired DM session clears private content; sign in again to continue.
 
 ## Party Notes
 
 Navigate to **Party Notes** from the sidebar. These are shared with the entire party:
 - **Categories** — lore, npc, quest, general
 - **AI integration** — "Send to Notes" from the AI Lore Console pushes lore text directly here
-- **Collaborative** — players and the DM can all contribute
+- **Access** — the current Party Notes page uses DM-authorized REST reads and writes; this release does not add collaborative player editing
 
 ## DM-Only Notes
 
@@ -1256,7 +1230,7 @@ Click **End Session** in the DM Dashboard header. This:
 
 ### Session Archive
 
-Navigate to **Session Archive** from the sidebar to browse past session recaps. Each entry includes the AI-generated narrative summary and a timestamp.
+Navigate to **Session Archive** from the sidebar and sign in as DM to browse recaps. Each entry includes the AI-generated narrative summary and a timestamp. An empty archive means no recaps were returned. Loading failures offer **Retry**; expired access requires signing in again. Navigation remains available if the archive fails. The archive modal uses the same recovery behavior.
 
 ## Soundboard
 
@@ -1293,8 +1267,6 @@ The timeline groups events by combat round:
 - **BUFF** (blue) — buff applications and removals
 - **CON✓ / CONC!** (violet/rose) — concentration check results
 - **AUTO** (orange) — automated aura or turn-trigger effects
-- **BLOODIED** (rose) — a living combatant crossed into or out of the configured HP threshold
-- **AMMO** (amber) — an explicitly linked ammunition item was consumed by an attack roll
 - **UNDO** (slate) — corrections
 
 Each event type has a distinct color badge. Use the legend at the top to filter by type — click a badge to show only those events.
@@ -1337,8 +1309,6 @@ This is ideal for session notes, Discord recaps, or archiving what actually happ
 
 Archived timelines are read-only. You can search and export them, while undo and clear controls remain available only for the current timeline.
 
-To control archive size, go to **DM Dashboard -> Automation -> Policies -> Combat History**. **Keep All** is the default. **Keep Encounters** and **Keep Days** prune archived encounters only; they do not delete the active encounter or out-of-combat events.
-
 ## Audit Log
 
 The **Audit Log** (in the DM Dashboard) provides human-readable descriptions of every mutation. Filter by category: **Combat**, **Status**, **Conc.**, **Resources**, **Auto**.`,
@@ -1350,7 +1320,7 @@ The **Audit Log** (in the DM Dashboard) provides human-readable descriptions of 
     icon: Sparkles,
     content: `# AI Features Overview
 
-Arcane Ally integrates with **Ollama** for AI-powered features. Prompts and generated responses go only to the \`OLLAMA_URL\` you configure. D&D Beyond imports and Open5e compendium searches are separate online features and contact their respective services when used.
+Arcane Ally sends AI requests to the **Ollama** endpoint configured by your host. Keep that endpoint on hardware you control for local processing. D&D Beyond imports and Open5e compendium searches use internet services when selected.
 
 ## Where AI Is Used
 
@@ -1391,12 +1361,13 @@ When the DM ends a session, the AI generates a narrative summary of key events f
 ### Rules Assistant
 The floating "Rules Sage" chat widget answers D&D 5e rules questions using AI.
 
+Open it from the bottom table-tools dock. **Close Rules Sage** and **Escape** inside the panel restore focus to its launcher without sending a question. Your existing messages and draft remain when you reopen it. The panel is non-modal, so the rest of your table remains available.
+
 ## Configuration
 
 AI features require a running Ollama instance. Set the URL in your environment:
 \`\`\`
 OLLAMA_URL=http://your-ollama-host:11434
-OLLAMA_MODEL=your-installed-model
 \`\`\`
 
 > **Tip:** If Ollama is unavailable, AI features gracefully degrade — the app remains fully functional, you just won't be able to generate content or parse PDFs.`,
@@ -1494,11 +1465,11 @@ DMs can build reusable presets for homebrew spells, magic item modifications, mo
 4. Save the preset to persist it in the SQLite database.
 
 ## Bulk Applying Presets
-To apply a preset to multiple combatants in one grouped action:
+To apply a preset to multiple combatants concurrently:
 1. Open the **Presets** drawer and select a preset.
 2. Check the boxes next to the target creatures and characters in the active initiative order.
 3. Click **Apply Preset Effect**.
-4. The server applies the grouped action and records each resulting change in the Effect Timeline.`,
+4. The server runs calculations concurrently and logs the action on both the Roll Feed and the Effect Timeline.`,
   },
   {
     id: 'import-guardrails',
@@ -1537,6 +1508,30 @@ To resolve pending imports:
 
 Use this section when something does not behave the way you expected.
 
+## Archive or Prep Asks for DM Access
+
+Sign in with your DM PIN. If the session expired, sign in again; private content is cleared while access is missing. Use **Retry** for a loading failure after access is restored.
+
+## Battlemap Shows an Encounter Board
+
+No map is active. The read-only board is the supported mapless view. If it shows a connection message, wait for fresh state after reconnecting.
+
+## Battlemap Says Its State Could Not Be Displayed Safely
+
+The received map snapshot was incomplete or incompatible. Select **Request a fresh snapshot** after the connection settles. This requests current state without synchronizing or moving tokens. If the alert remains, ask the host to check the map data and application revision; do not use **Sync from Initiative** as a repair for an invalid snapshot.
+
+## Battlemap Does Not Show an AC or Condition
+
+Battlemap uses only what the server shares with your current access mode. A missing field is withheld or unavailable; the page does not reconstruct it from a private character sheet. Ask the DM for the appropriate companion or cast link instead of sharing the DM PIN.
+
+## UVTT Preview Rejects a File
+
+Use a UVTT/DD2VTT JSON export with an embedded PNG. Keep the upload under 16 MB and the embedded PNG under 10 MB. The error describes the rejected part; choosing another file retries the preview. The receipt reports dimensions and scene counts, not a rendered or imported map.
+
+## A Prep Reference Is Unavailable
+
+The target note may have been deleted. Check the note list and choose a replacement with **@**. Save drafts before reloading the page.
+
 ## D&D Beyond Import Fails
 
 > **Where to go:** \`D&D Beyond character sheet -> privacy settings\`
@@ -1547,11 +1542,10 @@ Use this section when something does not behave the way you expected.
 
 ## AI Features Do Not Respond
 
-> **Where to go:** \`Host/Admin -> Self-Hosting & Deployment -> OLLAMA_URL and OLLAMA_MODEL\`
+> **Where to go:** \`Host/Admin -> Self-Hosting & Deployment -> OLLAMA_URL\`
 
 - Confirm Ollama is running.
 - Confirm \`OLLAMA_URL\` points to the correct host and port.
-- Confirm \`OLLAMA_MODEL\` exactly matches a model installed on that Ollama host.
 - The rest of Arcane Ally still works if AI is unavailable.
 
 ## Voice Chat Does Not Ask for Microphone Access
@@ -1560,7 +1554,6 @@ Use this section when something does not behave the way you expected.
 
 - Voice works on \`localhost\` without HTTPS.
 - For LAN or remote IP addresses, browsers usually require **HTTPS**.
-- On insecure IP-based HTTP, **Join Voice** is disabled and the voice drawer explains the secure-context requirement.
 - If you blocked the microphone once, reset site permissions in the browser.
 
 ## A Player Cannot Claim Loot or Affect Another Character
@@ -1850,7 +1843,10 @@ function renderInline(text: string): React.ReactNode {
 // ── Main Component ───────────────────────────────────────────────────────
 
 export default function AppGuidebook() {
-  const [activeId, setActiveId] = useState(GUIDE_SECTIONS[0].id);
+  const location = useLocation();
+  const initialSection = () => { const requested = location.hash.slice(1); return GUIDE_SECTIONS.some(section => section.id === requested) ? requested : GUIDE_SECTIONS[0].id; };
+  const [activeId, setActiveId] = useState(initialSection);
+  useEffect(() => { if (location.hash) { setActiveId(initialSection()); setSearch(''); } }, [location.hash]);
   const [search, setSearch] = useState('');
 
   const filteredSections = useMemo(() => {
@@ -1864,9 +1860,9 @@ export default function AppGuidebook() {
   const activeSection = GUIDE_SECTIONS.find(s => s.id === activeId) ?? GUIDE_SECTIONS[0];
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] -m-6 overflow-hidden">
+    <div className="flex flex-col lg:flex-row min-h-0 h-full overflow-hidden">
       {/* ── Guide Sidebar (Arcane Codex) ─────────────────────── */}
-      <aside className="w-72 shrink-0 border-r border-border/40 bg-card z-10 flex flex-col">
+      <aside className="w-full lg:w-64 max-h-56 lg:max-h-none shrink-0 border-r border-border/40 bg-card z-10 flex flex-col">
         {/* Back to App */}
         <Link
           to="/"
@@ -1885,6 +1881,8 @@ export default function AppGuidebook() {
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground/40" />
             <Input
+              type="search"
+              aria-label="Search Arcane Codex"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search guides..."
@@ -1944,14 +1942,14 @@ export default function AppGuidebook() {
         {/* Footer */}
         <div className="px-4 py-3 border-t border-border/20 text-center">
           <p className="text-[9px] text-muted-foreground/30 font-display tracking-widest uppercase">
-            Arcane Ally v1.0.3
+            Arcane Ally v1.0.2
           </p>
         </div>
       </aside>
 
       {/* ── Content Area ─────────────────────────────────────── */}
-      <main className="flex-1 overflow-y-auto">
-        <div className="max-w-3xl mx-auto px-8 py-8">
+      <main className="min-w-0 flex-1 overflow-y-auto break-words">
+        <div className="max-w-3xl mx-auto px-4 py-4 md:px-8 md:py-8">
           {/* Breadcrumb */}
           <div className="flex items-center gap-2 mb-6 text-[10px] text-muted-foreground/40 font-display tracking-wider uppercase">
             <Link to="/" className="hover:text-primary transition-colors">Arcane Ally</Link>

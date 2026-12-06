@@ -10,7 +10,6 @@
 
 const crypto = require('crypto');
 const { getAutomationRules } = require('./automationRules');
-const { isBloodied, getBloodiedTransition } = require('./bloodiedState');
 const {
   resolveDamage,
   resolveHeal,
@@ -279,12 +278,9 @@ function applyDamageEvent(db, characterId, rawAmount, damageType = 'untyped', re
     const charResistances = resistances ?? (char.resistances || []);
     const charImmunities = char.immunities || [];
     const charVulnerabilities = char.vulnerabilities || [];
-    const previousHp = state.currentHp;
 
     const featureBuffs = (state.activeFeatures || []).map(f => ({ name: f, isFeature: true }));
-    const combinedBuffs = automationRules.modifierPropagation
-      ? [...(state.activeBuffs || []), ...featureBuffs]
-      : featureBuffs;
+    const combinedBuffs = [...(state.activeBuffs || []), ...featureBuffs];
 
     const damageResult = resolveDamage(
       { currentHp: state.currentHp, tempHp: state.tempHp, maxHp: char.baseMaxHp },
@@ -334,13 +330,11 @@ function applyDamageEvent(db, characterId, rawAmount, damageType = 'untyped', re
     return {
       success: true,
       newHp: state.currentHp,
-      previousHp,
       newTempHp: state.tempHp,
       damageDealt: damageResult.damageDealt,
       modifier: damageResult.modifier,
       concentrationCheck: state.currentHp > 0 && concCheck.required ? { required: true, dc: concCheck.dc } : null,
       concentrationCleanup,
-      bloodiedTransition: getBloodiedTransition(previousHp, state.currentHp, char.baseMaxHp, automationRules),
       droppedToZero: state.currentHp === 0,
       logMessage: logMsg,
     };
@@ -354,7 +348,6 @@ function applyHealEvent(db, characterId, amount) {
     const state = getSessionState(db, characterId);
     if (!char || !state) return { success: false, error: 'Character not found' };
 
-    const previousHp = state.currentHp;
     const result = resolveHeal({ currentHp: state.currentHp, tempHp: state.tempHp, maxHp: char.baseMaxHp }, amount);
     state.currentHp = result.newCurrentHp;
     if (automationRules.clearUnconsciousOnHeal && state.currentHp > 0 && state.activeConditions.includes('unconscious')) {
@@ -362,14 +355,7 @@ function applyHealEvent(db, characterId, amount) {
       delete state.conditionDurations.unconscious;
     }
     saveSessionState(db, state);
-    return {
-      success: true,
-      previousHp,
-      newHp: state.currentHp,
-      healed: result.healed,
-      bloodiedTransition: getBloodiedTransition(previousHp, state.currentHp, char.baseMaxHp, automationRules),
-      logMessage: `${char.name} was healed for ${result.healed} HP. HP: ${state.currentHp}/${char.baseMaxHp}`,
-    };
+    return { success: true, newHp: state.currentHp, healed: result.healed, logMessage: `${char.name} was healed for ${result.healed} HP. HP: ${state.currentHp}/${char.baseMaxHp}` };
   });
 }
 
@@ -390,6 +376,11 @@ function castConcentrationSpellEvent(db, characterId, spellName, slotLevel = nul
     const char = getCharacterData(db, characterId);
     const state = getSessionState(db, characterId);
     if (!char || !state) return { success: false, error: 'Character not found' };
+    if (slotLevel !== null) {
+      const slotResult = useSpellSlot(char.spellSlots, state.spellSlotsUsed, slotLevel);
+      if (!slotResult.success) return { success: false, error: slotResult.error };
+      state.spellSlotsUsed = slotResult.newSlotsUsed;
+    }
     const previousConcentrationId = state.concentrationId;
     const concChange = resolveConcentrationChange(state.concentratingOn, spellName, state.activeBuffs);
     state.activeBuffs = state.activeBuffs.filter(b => !concChange.droppedBuffIds.includes(b.id));
@@ -403,11 +394,6 @@ function castConcentrationSpellEvent(db, characterId, spellName, slotLevel = nul
       : { removedBuffIds: [], affectedCharacterIds: [], affectedTrackerIds: [] };
     state.concentratingOn = spellName;
     state.concentrationId = crypto.randomUUID();
-    if (slotLevel !== null) {
-      const slotResult = useSpellSlot(char.spellSlots, state.spellSlotsUsed, slotLevel);
-      if (!slotResult.success) return { success: false, error: slotResult.error };
-      state.spellSlotsUsed = slotResult.newSlotsUsed;
-    }
     saveSessionState(db, state);
     return {
       success: true,
@@ -488,13 +474,7 @@ function removeConditionEvent(db, characterId, condition) {
     // Clean up duration tracking
     delete state.conditionDurations[condition.toLowerCase().trim()];
     saveSessionState(db, state);
-    return {
-      success: true,
-      mutated: result.wasPresent,
-      wasPresent: result.wasPresent,
-      newConditions: state.activeConditions,
-      logMessage: result.wasPresent ? `${char.name} is no longer ${condition}.` : `${char.name} did not have ${condition}.`,
-    };
+    return { success: true, newConditions: state.activeConditions, logMessage: result.wasPresent ? `${char.name} is no longer ${condition}.` : `${char.name} did not have ${condition}.` };
   });
 }
 
@@ -739,15 +719,13 @@ function getResolvedCharacterState(db, characterId) {
   });
 
   const combinedBuffs = deduplicateCombinedBuffs([...(state.activeBuffs || []), ...auraBuffs, ...featureBuffs]);
-  const automationRules = getAutomationRules(db);
-  const resolutionBuffs = automationRules.modifierPropagation ? combinedBuffs : featureBuffs;
   const allInventory = [...char.inventory, ...char.homebrewInventory];
-  const { finalScores, breakdown: abilityScoresBreakdown } = resolveFinalAbilityScores(char, allInventory, resolutionBuffs, state.activeConditions);
-  const currentAC = resolveCurrentAC(char, resolutionBuffs, state.activeConditions, allInventory);
-  const savesResult = resolveSavingThrows(char, resolutionBuffs, state.activeConditions, allInventory);
-  const skillsResult = resolveSkills(char, resolutionBuffs, state.activeConditions, allInventory);
-  const speedResult = resolveSpeed(char, resolutionBuffs, state.activeConditions, allInventory);
-  const initResult = resolveInitiative(char, resolutionBuffs, state.activeConditions, allInventory);
+  const { finalScores, breakdown: abilityScoresBreakdown } = resolveFinalAbilityScores(char, allInventory, combinedBuffs, state.activeConditions);
+  const currentAC = resolveCurrentAC(char, combinedBuffs, state.activeConditions, allInventory);
+  const savesResult = resolveSavingThrows(char, combinedBuffs, state.activeConditions, allInventory);
+  const skillsResult = resolveSkills(char, combinedBuffs, state.activeConditions, allInventory);
+  const speedResult = resolveSpeed(char, combinedBuffs, state.activeConditions, allInventory);
+  const initResult = resolveInitiative(char, combinedBuffs, state.activeConditions, allInventory);
 
   const proficiencyBonus = Math.floor((char.level - 1) / 4) + 2;
   const { getFormattedAbilityModifier, calculateAbilityModifier } = require('../engine/calculators/modifiers');
@@ -769,7 +747,7 @@ function getResolvedCharacterState(db, characterId) {
     CHA: calculateAbilityModifier(finalScores.CHA),
   };
 
-  const rollModifiers = getAllRollModifiers(state.activeConditions, resolutionBuffs);
+  const rollModifiers = getAllRollModifiers(state.activeConditions, combinedBuffs);
 
   return {
     id: char.id,
@@ -781,7 +759,6 @@ function getResolvedCharacterState(db, characterId) {
     currentHp: state.currentHp,
     maxHp: char.baseMaxHp,
     tempHp: state.tempHp,
-    isBloodied: isBloodied(state.currentHp, char.baseMaxHp, automationRules),
     ac: currentAC.finalAC,
     acBreakdown: currentAC.breakdown,
     abilityScores: finalScores,
@@ -827,8 +804,7 @@ function getCombatStateInspector(db, characterId) {
   if (!char || !state) return null;
 
   const allInventory = [...(char.inventory || []), ...(char.homebrewInventory || [])];
-  const activeBuffs = getAutomationRules(db).modifierPropagation ? state.activeBuffs : [];
-  const acResult = require('./rulesEngine').resolveCurrentAC(char, activeBuffs, state.activeConditions, allInventory);
+  const acResult = require('./rulesEngine').resolveCurrentAC(char, state.activeBuffs, state.activeConditions, allInventory);
   
   const baseStats = char.abilityScores || { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 };
   const finalStats = { ...baseStats };

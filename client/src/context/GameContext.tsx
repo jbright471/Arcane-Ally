@@ -1,8 +1,15 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import { accessFlowForPath } from '../lib/accessCredential';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from 'react';
+import { dmFetch, DM_ACCESS_LOST } from '../lib/dmFetch';
 import socket from '../socket';
 import { Character, Party, ActionLogEntry, SharedLootItem, SpellSlots, LootVoteState } from '../types/character';
 import { EffectEvent } from '../types/effects';
 import { toast } from 'sonner';
+import {
+  parseBattleMapState,
+  type BattleMapState,
+  type BattleMapStateError,
+} from '../lib/battleMapState';
 
 interface Note {
   id: number;
@@ -22,7 +29,14 @@ export interface ResourcePermissions {
   condition_self_apply: 'open' | 'dm_approval';
 }
 
+export interface Readiness { connected: boolean; party: boolean; initiative: boolean; combat: boolean; map: boolean; dmAuthenticated: boolean }
+const isAudienceView = () => accessFlowForPath(window.location.pathname) !== null;
+const emptyReadiness = (): Readiness => ({ connected: !!socket.connected, party: false, initiative: false, combat: false, map: false, dmAuthenticated: false });
 interface GameState {
+  readiness: Readiness;
+  mapState: BattleMapState | null;
+  mapStateError: BattleMapStateError | null;
+
   characters: Character[];
   party: Party | null;
   initiativeState: any[];
@@ -60,15 +74,9 @@ function normaliseCharacter(raw: any): Character {
       max: raw.maxHp ?? raw.max_hp ?? 1,
       temp: raw.tempHp ?? raw.temp_hp ?? 0,
     },
-    isBloodied: raw.isBloodied ?? false,
     ac: raw.ac || 10,
     acBreakdown: raw.acBreakdown || [],
     abilityScores: raw.abilityScores || { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 },
-    abilityModifiers: raw.abilityModifiers || {},
-    formattedModifiers: raw.formattedModifiers || {},
-    rollModifiers: raw.rollModifiers,
-    savingThrows: raw.savingThrows || {},
-    skills: raw.skills || {},
     // Server stores conditions lowercase; normalise to Title Case to match DND_CONDITIONS.
     // Lowercase first so any mixed-case leakage (e.g. "PRONE") is correctly capitalised.
     conditions: (raw.conditions || []).map((c: string) => {
@@ -82,15 +90,15 @@ function normaliseCharacter(raw: any): Character {
     equipment: raw.inventory || [],
     homebrewInventory: raw.homebrewInventory || [],
     spellSlots: mergeSpellSlots(raw.spellSlotsMax, raw.spellSlotsUsed),
-    spells: Array.isArray(raw.spells) ? raw.spells : [],
+    spells: raw.spells || [],
     abilities: raw.features || [],
     skillProficiencies: raw.skillProficiencies || {},
     saveProficiencies: raw.saveProficiencies || {},
     proficiencyBonus: raw.proficiencyBonus ?? (Math.floor(((raw.level || 1) - 1) / 4) + 2),
     speed: raw.speed || 30,
     initiative: raw.initiativeBonus || 0,
-    activeBuffs: raw.buffs || [],
     activeFeatures: raw.activeFeatures || [],
+    activeBuffs: raw.buffs || [],
     concentratingOn: raw.concentratingOn,
     attacks: raw.attacks || [],
     raw_dndbeyond_json: raw.raw_dndbeyond_json,
@@ -107,6 +115,9 @@ const GameContext = createContext<{
   clearDmAuth: () => void;
 }>({
   state: {
+    readiness: emptyReadiness(),
+    mapState: null,
+    mapStateError: null,
     characters: [],
     party: null,
     initiativeState: [],
@@ -127,6 +138,11 @@ const GameContext = createContext<{
 });
 
 export function GameProvider({ children }: { children: ReactNode }) {
+  const [readiness, setReadiness] = useState<Readiness>(emptyReadiness);
+  const [mapState, setMapState] = useState<BattleMapState | null>(null);
+  const [mapStateError, setMapStateError] = useState<BattleMapStateError | null>(null);
+  const dmConfirmed = useRef(false);
+
   const [party, setParty] = useState<Character[]>([]);
   const [initiativeState, setInitiativeState] = useState<any[]>([]);
   const [actionLog, setActionLog] = useState<ActionLogEntry[]>([]);
@@ -138,14 +154,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [pendingImports, setPendingImports] = useState<any[]>([]);
   const [permissions, setPermissions] = useState<ResourcePermissions>({ loot_claim: 'open', cross_player_effects: 'open', inventory_transfer: 'open', view_monster_hp: 'open', edit_party_notes: 'open', condition_self_apply: 'open' });
   const [isDm, setIsDm] = useState<boolean>(() => {
-    return !!localStorage.getItem('dm_token');
+    return !isAudienceView() && !!localStorage.getItem('dm_token');
   });
   const [dmToken, setDmTokenState] = useState<string | null>(() => {
-    return localStorage.getItem('dm_token');
+    return isAudienceView() ? null : localStorage.getItem('dm_token');
   });
 
   const setDmAuth = useCallback((token: string) => {
     localStorage.setItem('dm_token', token);
+    dmConfirmed.current = false;
+    setReadiness(emptyReadiness());
     setDmTokenState(token);
     setIsDm(true);
     socket.emit('dm_join_room', { dmToken: token });
@@ -154,26 +172,43 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const clearDmAuth = useCallback(() => {
     localStorage.removeItem('dm_token');
     setDmTokenState(null);
+    dmConfirmed.current = false;
+    setReadiness(emptyReadiness());
+    setMapState(null); setMapStateError(null); setParty([]); setInitiativeState([]); setNotes([]); setActionLog([]);
+    if (socket.connected) { socket.disconnect(); socket.connect(); }
     setIsDm(false);
+    setEffectEvents([]);
+    setPendingImports([]);
+  }, []);
+
+  useEffect(() => {
+    const onAccessLost = () => clearDmAuth();
+    window.addEventListener(DM_ACCESS_LOST, onAccessLost);
+    return () => window.removeEventListener(DM_ACCESS_LOST, onAccessLost);
+  }, [clearDmAuth]);
+
+  useEffect(() => {
+    const reset = () => { dmConfirmed.current = false; setReadiness(emptyReadiness()); setMapState(null); setMapStateError(null); };
+    const joined = () => { dmConfirmed.current = true; setReadiness({ ...emptyReadiness(), dmAuthenticated: true }); };
+    const map = (data: unknown) => {
+      const parsed = parseBattleMapState(data);
+      setMapState(parsed.value);
+      setMapStateError(parsed.error);
+      setReadiness(previous => ({ ...previous, map: true }));
+    };
+    socket.on('connect', reset); socket.on('disconnect', reset); socket.on('dm_room_joined', joined); socket.on('map_state', map);
+    return () => { socket.off('connect', reset); socket.off('disconnect', reset); socket.off('dm_room_joined', joined); socket.off('map_state', map); };
   }, []);
 
   useEffect(() => {
     socket.on('party_state', (data: any[]) => {
       setParty(data.map(normaliseCharacter));
-    });
-
-    socket.on('state_delta', (delta: any) => {
-      const next = delta?.state;
-      if (!next) return;
-      if (Array.isArray(next.party)) setParty(next.party.map(normaliseCharacter));
-      if (Array.isArray(next.initiative)) setInitiativeState(next.initiative);
-      if (Array.isArray(next.timeline)) setEffectEvents(next.timeline);
-      if (Array.isArray(next.actionLog)) setActionLog(next.actionLog);
-      if (next.combat && Number.isFinite(next.combat.round)) setRoundNumber(next.combat.round);
+      setReadiness(previous => ({ ...previous, party: true, dmAuthenticated: dmConfirmed.current }));
     });
 
     socket.on('initiative_state', (data: any[]) => {
       setInitiativeState(data);
+      setReadiness(previous => ({ ...previous, initiative: true }));
     });
 
     socket.on('action_logged', (data: any[]) => {
@@ -210,6 +245,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
     socket.on('combat_state_sync', (data: { round: number; turnIndex: number }) => {
       setRoundNumber(data.round);
+      setReadiness(previous => ({ ...previous, combat: true }));
     });
 
     socket.on('pending_imports_sync', (data: any[]) => {
@@ -224,39 +260,39 @@ export function GameProvider({ children }: { children: ReactNode }) {
         }
         return [...prev, data];
       });
-      const token = localStorage.getItem('dm_token');
+      const token = isAudienceView() ? null : localStorage.getItem('dm_token');
       if (token) {
         toast.info(`New character import pending: ${data.playerName}`);
       }
     });
 
-    socket.on('ammunition_updated', (data: { ammunitionName: string; remaining: number }) => {
-      toast.success(`${data.ammunitionName}: ${data.remaining} remaining`);
-    });
-
-    socket.on('ammunition_error', (data: { error?: string }) => {
-      toast.error(data.error || 'Ammunition could not be consumed.');
-    });
-
     // Re-join DM room on reconnect
-    socket.on('connect', () => {
-      const token = localStorage.getItem('dm_token');
+    const reconnect = () => {
+      const token = isAudienceView() ? null : localStorage.getItem('dm_token');
       if (token) {
         socket.emit('dm_join_room', { dmToken: token });
       }
-      socket.emit('refresh_party');
-      socket.emit('refresh_party_loot');
-    });
+    };
+    socket.on('connect', reconnect);
 
-    socket.emit('refresh_party');
-    socket.emit('refresh_party_loot');
+
 
     // Join DM room if token exists
-    const storedToken = localStorage.getItem('dm_token');
+    const storedToken = isAudienceView() ? null : localStorage.getItem('dm_token');
     if (storedToken) {
-      fetch('/api/effect-timeline', { headers: { 'X-DM-Token': storedToken } })
-        .then(async r => r.ok ? r.json() : [])
-        .then(data => setEffectEvents(Array.isArray(data) ? data : []))
+      dmFetch('/api/effect-timeline')
+        .then(async r => {
+          if (!r.ok) {
+            if ((r.status === 401 || r.status === 403) && localStorage.getItem('dm_token') === storedToken) {
+              clearDmAuth();
+            }
+            return [];
+          }
+
+          const data = await r.json();
+          return Array.isArray(data) ? data : [];
+        })
+        .then(events => { if (localStorage.getItem('dm_token') === storedToken) setEffectEvents(events); })
         .catch(() => {});
       socket.emit('dm_join_room', { dmToken: storedToken });
     } else {
@@ -264,8 +300,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
 
     return () => {
+      socket.off('connect', reconnect);
       socket.off('party_state');
-      socket.off('state_delta');
       socket.off('initiative_state');
       socket.off('action_logged');
       socket.off('notes_state');
@@ -276,13 +312,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       socket.off('combat_state_sync');
       socket.off('pending_imports_sync');
       socket.off('pending_import_created');
-      socket.off('ammunition_updated');
-      socket.off('ammunition_error');
-      socket.off('connect');
+
     };
-  }, []);
+  }, [clearDmAuth]);
 
   const state: GameState = {
+    readiness, mapState, mapStateError,
     characters: party,
     party: {
       name: "The Party",

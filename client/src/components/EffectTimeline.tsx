@@ -5,7 +5,6 @@ import { Badge } from './ui/badge';
 import { ScrollArea } from './ui/scroll-area';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { useGame } from '../context/GameContext';
-import { dmFetch } from '../lib/dmFetch';
 import socket from '../socket';
 
 export interface EffectEvent {
@@ -56,9 +55,6 @@ const EVENT_META: Record<string, { label: string; color: string; bg: string }> =
   automation_trigger:    { label: 'AUTO',  color: 'text-orange-400',  bg: 'bg-orange-950/40 border-orange-800/40' },
   concentration_check:   { label: 'CON✓', color: 'text-violet-400',  bg: 'bg-violet-950/40 border-violet-800/40' },
   concentration_broken:  { label: 'CONC!', color: 'text-rose-300',   bg: 'bg-rose-950/60 border-rose-600/60' },
-  bloodied_entered:       { label: 'BLOOD', color: 'text-red-300',    bg: 'bg-red-950/50 border-red-700/50' },
-  bloodied_exited:        { label: '-BLOOD', color: 'text-green-300', bg: 'bg-green-950/40 border-green-700/40' },
-  ammunition_used:        { label: 'AMMO',  color: 'text-yellow-300', bg: 'bg-yellow-950/40 border-yellow-700/40' },
   undo:                  { label: 'UNDO',  color: 'text-slate-300',   bg: 'bg-slate-900/60 border-slate-600/40' },
   unknown:               { label: '???',   color: 'text-muted-foreground', bg: 'bg-secondary/20 border-border/40' },
 };
@@ -83,12 +79,6 @@ function getEventSummary(event: EffectEvent): string {
         return `${event.target_name} Con save — ${p.passed ? 'PASS' : 'FAIL'} (rolled ${p.total} vs DC ${p.dc}) on ${p.spellName}`;
       case 'concentration_broken':
         return `${event.target_name} lost concentration on ${p.spellName} (rolled ${p.total} vs DC ${p.dc})`;
-      case 'bloodied_entered':
-        return `${event.target_name} became bloodied at ${p.currentHp} HP`;
-      case 'bloodied_exited':
-        return `${event.target_name} recovered above the bloodied threshold`;
-      case 'ammunition_used':
-        return `${p.weaponName}: ${p.remaining} ${p.ammunitionName} remaining`;
       default:
         return event.target_name ? `→ ${event.target_name}` : event.actor;
     }
@@ -105,12 +95,6 @@ function groupByRound(events: EffectEvent[]): Map<number, EffectEvent[]> {
     map.get(round)!.push(e);
   }
   return map;
-}
-
-async function readJsonArray<T>(response: Response): Promise<T[]> {
-  if (!response.ok) return [];
-  const data = await response.json();
-  return Array.isArray(data) ? data : [];
 }
 
 // ─── Display sequence builder ─────────────────────────────────────────────────
@@ -187,10 +171,10 @@ function EventRow({ event, isDm, indented = false }: { event: EffectEvent; isDm:
       </span>
       <div className="flex items-center gap-1 shrink-0">
         {isReversed && (
-          <RotateCcw className="h-2.5 w-2.5 text-slate-500" title="Undone" />
+          <RotateCcw className="h-2.5 w-2.5 text-slate-500" aria-label="Undone" />
         )}
         {isAuto && !isReversed && (
-          <Zap className="h-2.5 w-2.5 text-orange-400" title="Automation" />
+          <Zap className="h-2.5 w-2.5 text-orange-400" aria-label="Automation" />
         )}
         <span className="text-muted-foreground/40 font-mono text-[8px]">
           T{event.turn_index}
@@ -264,10 +248,7 @@ function AoEGroupRow({ groupId, events, isDm, isExpanded, onToggle }: {
 export function EffectTimeline() {
   const { state } = useGame();
   const isDm = state.isDm;
-  const fetchTimeline = useCallback(
-    (url: string) => dmFetch(url),
-    [state.dmToken],
-  );
+  const fetchTimeline = useCallback((url: string) => fetch(url), []);
 
   const [events, setEvents] = useState<EffectEvent[]>([]);
   const [sessions, setSessions] = useState<CombatSession[]>([]);
@@ -285,24 +266,24 @@ export function EffectTimeline() {
       ? `/api/effect-timeline?limit=${TIMELINE_PAGE_SIZE}`
       : `/api/effect-timeline?sessionId=${selectedSessionId}&limit=${TIMELINE_PAGE_SIZE}`;
     fetchTimeline(timelineUrl)
-      .then(readJsonArray<EffectEvent>)
+      .then(r => r.json())
       .then((data: EffectEvent[]) => {
         setEvents(data);
         setHasEarlierEvents(data.length === TIMELINE_PAGE_SIZE);
       })
       .catch(() => {});
 
-    fetchTimeline('/api/combat-sessions')
-      .then(readJsonArray<CombatSession>)
+    fetch('/api/combat-sessions')
+      .then(r => r.json())
       .then(setSessions)
       .catch(() => {});
 
     const onTimelineUpdate = (data: EffectEvent[]) => {
-      if (selectedSessionId === 'live' && Array.isArray(data)) {
+      if (selectedSessionId === 'live') {
         setEvents(data);
         setHasEarlierEvents(data.length === TIMELINE_PAGE_SIZE);
       }
-      fetchTimeline('/api/combat-sessions').then(readJsonArray<CombatSession>).then(setSessions).catch(() => {});
+      fetch('/api/combat-sessions').then(r => r.json()).then(setSessions).catch(() => {});
     };
     socket.on('timeline_update', onTimelineUpdate);
     socket.on('rules_error', ({ message }: { message: string }) => {
@@ -354,7 +335,7 @@ export function EffectTimeline() {
     const params = new URLSearchParams({ beforeId: String(events[0].id), limit: String(TIMELINE_PAGE_SIZE) });
     if (selectedSessionId !== 'live') params.set('sessionId', String(selectedSessionId));
     try {
-      const older = await fetchTimeline(`/api/effect-timeline?${params}`).then(readJsonArray<EffectEvent>);
+      const older: EffectEvent[] = await fetchTimeline(`/api/effect-timeline?${params}`).then(r => r.json());
       setEvents(current => [...older, ...current]);
       setHasEarlierEvents(older.length === TIMELINE_PAGE_SIZE);
     } catch { /* keep the visible page */ }
@@ -370,7 +351,7 @@ export function EffectTimeline() {
         const params = new URLSearchParams({ limit: String(EXPORT_PAGE_SIZE) });
         if (selectedSessionId !== 'live') params.set('sessionId', String(selectedSessionId));
         if (beforeId !== undefined) params.set('beforeId', String(beforeId));
-        page = await fetchTimeline(`/api/effect-timeline?${params}`).then(readJsonArray<EffectEvent>);
+        page = await fetchTimeline(`/api/effect-timeline?${params}`).then(r => r.json());
         exportedEvents = [...page, ...exportedEvents];
         beforeId = page[0]?.id;
       } while (page.length === EXPORT_PAGE_SIZE && beforeId !== undefined);
@@ -468,7 +449,6 @@ export function EffectTimeline() {
               variant="ghost"
               className="h-7 px-2 text-[10px] text-muted-foreground hover:text-primary"
               onClick={handleExport}
-              title="Export as markdown"
               aria-label="Export timeline as Markdown"
             >
               <Download className="h-3 w-3" />
@@ -478,7 +458,6 @@ export function EffectTimeline() {
               variant="ghost"
               className="h-7 px-2 text-[10px] text-muted-foreground hover:text-destructive"
               onClick={handleClear}
-              title="Clear timeline"
               aria-label="Clear current timeline"
               disabled={selectedSessionId !== 'live'}
             >

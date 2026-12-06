@@ -4,53 +4,18 @@ Thank you for helping improve Arcane Ally. Keep changes focused, testable, and s
 
 ## Development Setup
 
-Use Node.js 20 or newer and install from the committed lockfiles.
-
-```bash
-cd server
-npm ci
-npm test
-npm start
-```
-
-```bash
-cd client
-npm ci --legacy-peer-deps
-npm run dev
-```
-
-The checked-in Vite proxy targets the container service `dnd-party-sync-backend:3001`. For host-only development, point both proxy targets in `client/vite.config.ts` to `http://localhost:3001`.
+Use Node.js 20 and install dependencies with `npm ci` in each package. See the [setup instructions](README.md#quick-start) for running the app.
 
 ## Before Opening a Pull Request
 
-Run:
-
-```bash
-cd server
-npm test -- --maxWorkers=1
-npm run lint
-npm audit --audit-level=high
-```
-
-```bash
-cd client
-npm run lint
-npm run build
-npm audit --audit-level=high
-```
-
-Then verify the affected workflow in a browser at desktop and mobile width.
+Run the [development checks](docs/DEVELOPMENT.md), including the server tests with an isolated database. Verify any affected browser workflow at desktop and mobile widths. Use `main` for general contributions and `automation/arcane-ally-live-baseline` for reviewed Bastet release work.
 
 ## Change Guidelines
 
 - Follow existing React, Express, Socket.io, and rules-engine patterns.
 - Keep base-sheet data separate from session-state mutations.
-- Route every new REST or Socket.io mutation through the shared command boundary. Async handlers must calculate external work first and use an explicit transactional commit for their final database writes.
-- Identify every affected aggregate, preserve the caller's UUID across retries, and return version conflicts instead of silently overwriting newer state.
-- Treat `state_delta` as the canonical integration broadcast; apply role-safe projection before delivery and keep legacy domain events compatibility-only.
-- Version public automation changes through `server/contracts/`. Stable schema fields require a compatible v1 addition or a new negotiated major version; experimental fields belong under an `x-`-prefixed extension key.
-- Apply role-safe projections before broadcasting private combat state.
-- Add focused tests for shared rules, transaction rollback, replay behavior, version conflicts, contract validation, policy boundaries, authentication, and data retention.
+- Check new REST endpoints against the [REST access matrix](docs/REST_ACCESS_MATRIX.md). Classify new socket actions and preserve role-specific projections before broadcasting combat state.
+- Add focused tests for behavior changes, especially access boundaries and campaign data writes.
 - Update the README, Arcane Codex, changelog, and relevant `docs/` file when behavior changes.
 - Do not rewrite historical parser files under `files/` unless the task specifically concerns them.
 
