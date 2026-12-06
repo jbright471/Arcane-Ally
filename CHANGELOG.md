@@ -2,27 +2,55 @@
 
 All notable changes to the **Arcane Ally** project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to Semantic Versioning.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). The middle number in a regular release is the calendar month (1 for January through 12 for December). The last number distinguishes releases in that month. The next major release starts at `2.0.0`.
 
-## December 6, 2026 repository update
+## [1.12.1] - 2026-12-06
+
+### Release highlights
+
+Arcane Ally 1.12.1 brings together the updates since v1.0.2. The middle number marks December.
+
+#### Combat and DM tools
+
+- Set campaign-wide rules for HP, concentration, conditions, initiative, turn triggers, auras, and item reactions. Linked concentration effects clear across their targets when concentration ends, and a failed replacement preserves the active spell.
+- Give bosses multiple phases with their own HP and AC. Keep named combat archives with filtering, pagination, and export.
+- Link private prep notes with `@` references and open notes from scene markers. Run an encounter without a map using the read-only encounter board, and use a cast link for a shared display.
+- Open the read-only Combat State Inspector for resolved AC, ability totals, source breakdowns, and conditions. Reopen it to refresh the snapshot. Closing it keeps you on the character card.
+
+#### Battlemap and table flow
+
+- Recover from malformed map updates and preview UVTT and DD2VTT map geometry before import. Show AC, health, and conditions according to the viewer's permissions.
+- Find overlapping tokens from the legend using a keyboard or touch. Spotlight changes the local display and leaves token positions intact.
+- Keep Rules Sage drafts when closing the panel. The Effects, Rules, and Voice tools share a responsive dock. Character card controls support keyboard activation without opening the sheet by accident.
+- Character creation asks for DM sign-in on the same page. Party Lobby waits for the server to confirm the DM session before requesting a refresh. Archive explains sign-in and loading failures.
+
+#### Access, Codex, and maintenance
+
+- Manage revocable player and cast links and use role-specific views for private combat state. Protected API routes validate DM sessions centrally, and DM sign-in is rate limited.
+- Arcane Codex now covers more player, DM, and self-hosting workflows. Its search works with keyboard and assistive technology controls.
+- Updated dependencies and lockfile installs, reduced the production image, and added test isolation, dependency checks, and scoped TypeScript lint in CI. The default branch now includes the reviewed release history.
+
+### Release history for 1.12.1
+
+#### December 6, 2026 repository update
 
 - Brought the November 29 release and its documentation into `main`. Pull requests to `main` now run the same CI checks as the Bastet release branch.
 - Updated React Router, the server-side Socket.IO transport dependencies, and affected lint tooling in the lockfiles. Both packages require a patched `ws` 8.x release because Engine.IO Client still declares the older 8.21.x range.
 
-## November 29, 2026 Party Lobby
+#### November 29, 2026 Party Lobby
 
 - Signed-out lobby visits no longer generate a DM refresh request or its associated authorization denial. A connected DM gets one refresh on lobby entry and one after the server confirms a reconnected session. [Release PR](https://github.com/jbright471/Arcane-Ally/pull/16)
 
-## November 28, 2026 character creation
+#### November 28, 2026 character creation
 
 - The dashboard now tells you when character creation requires DM sign-in. Opening the form from a link takes you through sign-in on the same page. The Arcane Codex explains the flow. [Release PR](https://github.com/jbright471/Arcane-Ally/pull/14)
 
-## November 28, 2026 Inspector fixes
+#### November 28, 2026 Inspector fixes
 
 - Closing and reopening the Combat State Inspector keeps the newest result, loading indicator, or error visible even if an earlier request finishes late. The dialog explains how to refresh.
 - Tapping or clicking Close returns you to the same character card without opening the character sheet.
 
-## November 13, 2026 product update
+#### November 13, 2026 product update
 
 - Expanded Arcane Codex with character-card keyboard, DM Inspector, History and menu guidance; aligned hosting/privacy/proxy/healthcheck instructions with the current configuration. Updated the documentation index, API contract and safe development checks.
 - Fixed character-card keyboard event ownership so nested Inspector, History and options actions do not trigger surrounding navigation or selection.
@@ -33,7 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Added scoped TypeScript/TSX lint, CI audit gates, isolated server-test database settings, and exact reviewed deployment-policy additions.
 - Product implementation first shipped through PR #8 as `aaeb9848e72f3f23266531bd1884d7c7362f5ace`. The Codex/documentation completion in PR #10 shipped as `e7dfb5282130d55fe1633248633c52051ceda3ef`; see the [Codex receipt](docs/DEPLOYMENT_RECEIPT_2026-11-13_CODEX.md), [original receipt](docs/DEPLOYMENT_RECEIPT_2026-11-13.md), [verification](docs/PRODUCT_UPDATE_VERIFICATION_2026-11-13.md) and [dependency evidence](docs/DEPENDENCY_MAINTENANCE_2026-11-13.md). No schema, authentication or permission-policy change.
 
-## October 22, 2026 product polish
+#### October 22, 2026 product polish
 
 - Added named non-modal Rules Sage controls, scoped Escape dismissal, and launcher focus restoration while preserving messages and drafts.
 - Added an explicit accessible name and search type to the existing local Arcane Codex filter.
@@ -42,7 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Updated Arcane Codex and added focused regression coverage. No server, schema, dependency, or permission-policy change.
 - Published through [PR #6](https://github.com/jbright471/Arcane-Ally/pull/6) and deployed on Bastet as `417ae5e4ef2ebe42ed5ddc827e7405b9bf3532e7`. See [implementation verification](docs/PRODUCT_POLISH_VERIFICATION_2026-10-22.md) and the [deployment receipt](docs/DEPLOYMENT_RECEIPT_2026-10-22.md), including outstanding dependency advisories.
 
-## October 5, 2026 product release
+#### October 5, 2026 product release
 
 - Added a fail-closed battlemap snapshot parser with a read-only recovery path for malformed realtime state.
 - Grouped Effects, Rules, and Voice into one responsive table-tools dock with reserved page space.
@@ -54,16 +82,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - No schema, dependency, or authentication-policy change. Production release retains the existing deployment gates and adds only four exact reviewed server paths; see [verification](docs/PRODUCT_PLAN_VERIFICATION_2026-10-05.md).
 - Published through PRs #4 and #5 and deployed on Bastet as `7f1e525c565e587ff6d1a76fbb4f19bba04af41c`; see the [verified deployment receipt](docs/DEPLOYMENT_RECEIPT_2026-10-05.md).
 
-## September 17, 2026 product release
+#### September 17, 2026 product release
 
 - Linked private prep and marker-specific notes, mapless encounter/cast board, and first-session guidance.
 - Archive recovery, session-expiry clearing, responsive Party/DM/Guide layouts, and explicit build-time type checks.
 - Updated Arcane Codex, user/developer documentation, access notes, and deployment runbook. No schema or dependency changes.
 - Verification and remaining limits: [release record](docs/PRODUCT_PLAN_VERIFICATION_2026-09-17.md).
 
-## Earlier baseline changes (previously Unreleased)
+#### August 2026 access and runtime hardening
 
-### Added
+- Added revocable player and cast access grants, server-side socket authorization, and role-specific delivery of combat state.
+- Centralized DM session checks for protected REST routes and recovered cleanly from expired sessions. Added sign-in rate limits, production configuration checks, and redacted denial audits.
+- Preserved active concentration when a replacement action fails. Reduced the production image and added Node 20 build and authorization coverage.
+
+#### Earlier baseline changes (previously Unreleased)
+
+##### Added
 - **Multi-Phase Boss Tracker**: DMs can configure two or more phases on a monster, set phase-specific HP and AC, choose reset/retain/proportional HP transitions, and optionally clear conditions or buffs per phase.
 - **Concentration Ownership**: Concentration effects now retain their casting-character and spell-instance ownership so dropping concentration removes linked buffs from characters and monsters together.
 - **Campaign Automation Policies**: DMs can configure automatic unconscious handling, recovery cleanup, concentration cleanup and check behavior, condition duration ticks, initiative sync, turn triggers, auras, and curated reactive handlers from **DM Dashboard -> Automation -> Policies**.
@@ -71,14 +105,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Combat History API**: Added combat-session listing and cursor-based timeline queries for active and archived encounters.
 - **Focused Coverage**: Added tests for enabled defaults, partial policy persistence, disabled automation behavior, and encounter history isolation.
 
-### Changed
+##### Changed
 - **Role-Safe Live State**: DM, player, public, and cast clients now receive server-projected combat payloads. Hidden monsters stay DM-only, cast displays use monster health labels instead of exact values, and players receive full private details only for their registered character.
 - **Cast View Safety**: The encounter cast socket is read-only at the server boundary and no longer receives future boss phases, monster stat blocks, effect details, action logs, notes, or pending imports.
 - **Timeline Discovery**: The DM timeline now includes a current/archive selector, earlier-event pagination, read-only archived views, and search across actors, targets, descriptions, spells, conditions, and event payloads.
 - **Automation Authority**: HP rules, concentration behavior, condition ticks, initiative synchronization, turn triggers, auras, and reactive handlers now consult the same server-side campaign policy source.
 - **Documentation**: Updated the README, client guide, Arcane Codex, and technical references for policy controls, encounter retention, and container-native dependency isolation.
 
-### Fixed
+##### Fixed
 - **Timeline Retention**: Starting a new encounter no longer destroys the previous encounter's effect history.
 - **Automation Dialog Accessibility**: Added the missing dialog description and accessible labels for the new policy and timeline controls.
 

@@ -8,9 +8,11 @@ A self-hosted companion application for D&D 5e, with real-time party management,
 
 ## Current release
 
+**Arcane Ally 1.12.1** collects the changes since the July release. See the [release notes](https://github.com/jbright471/Arcane-Ally/releases/tag/v1.12.1) and the [detailed changelog](CHANGELOG.md#1121---2026-12-06).
+
 The November release includes three follow-up fixes. Character creation opens the sign-in screen for a signed-out DM. The Combat State Inspector keeps the latest result and returns you to the character card when you close it. Party Lobby waits for DM room confirmation before requesting a refresh.
 
-The default branch includes the November 29 release. Bastet deployments use `automation/arcane-ally-live-baseline`. See the [deployment runbook](docs/DEPLOYMENT.md) for the running revision and the [changelog](CHANGELOG.md) for release details.
+The default branch includes the current GitHub release. Bastet deployments use `automation/arcane-ally-live-baseline`. See the [deployment runbook](docs/DEPLOYMENT.md) for the running revision and the [changelog](CHANGELOG.md) for release details.
 
 ## November 13 update
 

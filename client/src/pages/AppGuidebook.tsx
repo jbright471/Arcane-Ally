@@ -8,6 +8,7 @@ import { useLocation } from 'react-router-dom';
 
 import { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { version as appVersion } from '../../package.json';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { cn } from '../lib/utils';
@@ -1942,7 +1943,7 @@ export default function AppGuidebook() {
         {/* Footer */}
         <div className="px-4 py-3 border-t border-border/20 text-center">
           <p className="text-[9px] text-muted-foreground/30 font-display tracking-widest uppercase">
-            Arcane Ally v1.0.2
+            Arcane Ally v{appVersion}
           </p>
         </div>
       </aside>
