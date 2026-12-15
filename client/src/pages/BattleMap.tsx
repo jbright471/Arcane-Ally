@@ -190,11 +190,18 @@ export default function BattleMap() {
             <>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => setShowHidden(v => !v)}>
+                  <Button
+                    variant="ghost" size="sm" className="h-8 px-2"
+                    aria-label="Show hidden tokens in my DM view"
+                    aria-pressed={showHidden}
+                    onClick={() => setShowHidden(v => !v)}
+                  >
                     {showHidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 opacity-40" />}
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent className="text-xs">{showHidden ? 'Hiding hidden tokens' : 'Showing hidden tokens'}</TooltipContent>
+                <TooltipContent className="text-xs">
+                  {showHidden ? 'Hidden tokens are visible in your DM view' : 'Hidden tokens are excluded from your DM view'}
+                </TooltipContent>
               </Tooltip>
               <Button size="sm" variant="outline" className="h-8 text-xs" onClick={handleSyncTokens}>
                 <Users className="h-4 w-4 mr-1.5" /> Sync from Initiative

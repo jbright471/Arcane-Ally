@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BattleMap from './BattleMap';
+import { TooltipProvider } from '../components/ui/tooltip';
 
 const game = vi.hoisted(() => ({ state: {
   dmToken: 'fixture' as string | null,
@@ -60,6 +61,36 @@ describe('BattleMap', () => {
     socket.connect.mockReset();
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('describes the actual DM view in both positions without sending changes', async () => {
+    projectedMap();
+    game.state.isDm = true;
+    game.state.dmToken = 'fixture';
+    access.flow = null;
+    access.token = null;
+    render(<TooltipProvider delayDuration={0}><BattleMap /></TooltipProvider>);
+    const toggle = screen.getByRole('button', { name: 'Show hidden tokens in my DM view' });
+    for (const [step, shown] of [false, true, false].entries()) {
+      if (step > 0) fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-pressed', String(shown));
+      expect(!!screen.queryByRole('img', { name: /Hidden sentinel/ })).toBe(shown);
+      fireEvent.focus(toggle);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        shown ? 'Hidden tokens are visible in your DM view' : 'Hidden tokens are excluded from your DM view',
+      );
+      fireEvent.blur(toggle);
+    }
+    expect(socket.emit).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['companion', 'cast'] as const)('omits the DM visibility control for %s', flow => {
+    projectedMap();
+    access.flow = flow;
+    render(<BattleMap />);
+    expect(screen.queryByRole('button', { name: /Show hidden tokens/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /Hidden sentinel/ })).not.toBeInTheDocument();
+  });
 
   it('shows recovery rather than a sign-in instruction during a DM reconnect', () => {
     render(<BattleMap />);
