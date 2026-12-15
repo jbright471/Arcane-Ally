@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { useState, useEffect, useRef } from 'react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
-import { ScrollArea } from './ui/scroll-area';
+import { Textarea } from './ui/textarea';
 import { Swords, Plus, Trash2, ArrowLeft, Play, Copy, ClipboardPaste } from 'lucide-react';
 import { toast } from 'sonner';
 import { downloadAuthenticatedApiFile } from '../lib/apiCredentialBoundary';
@@ -46,9 +46,22 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
     environment_json: any[] 
   }>({ name: '', monsters: [], difficulty: '', environment_json: [] });
   const [monsterForm, setMonsterForm] = useState<Monster>(EMPTY_MONSTER);
+  const [importText, setImportText] = useState<string | null>(null);
+  const [packName, setPackName] = useState('');
+  const [importError, setImportError] = useState('');
+  const [importing, setImporting] = useState(false);
+  const readAttempt = useRef(0);
+
+  function clearImport() {
+    readAttempt.current++;
+    setImportText(null);
+    setPackName('');
+    setImportError('');
+  }
 
   useEffect(() => {
     if (open) fetchEncounters();
+    else clearImport();
   }, [open]);
 
   const fetchEncounters = async () => {
@@ -112,45 +125,122 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
     toast.success(`"${enc.name}" copied to clipboard.`);
   };
 
-  const handlePaste = async () => {
+  function reviewImport(text: string) {
+    setImportText(text);
+    setImportError('');
+    let data;
     try {
-      const text = await navigator.clipboard.readText();
-      const data = JSON.parse(text);
-      if (!data.name || !Array.isArray(data.monsters)) throw new Error();
+      data = JSON.parse(text);
+    } catch {
+      setImportError('Enter valid JSON, then review it again.');
+      return;
+    }
+    if (typeof data?.name !== 'string' || !data.name.trim() || !Array.isArray(data.monsters)
+      || !data.monsters.every((m: Monster) => typeof m?.name === 'string' && m.name.trim()
+        && Number.isFinite(m.hp) && Number.isFinite(m.ac) && (m.count == null || Number.isInteger(m.count)))) {
+      setImportError('Include a name and a monsters array with a name, numeric HP and AC for each monster.');
+      return;
+    }
+    if (data.maps || data.notes || data.automation_presets) {
+      setPackName(data.name);
+      return;
+    }
+    const hazards = data.environment_json ?? [];
+    if (!Array.isArray(hazards) || !hazards.every(h => typeof h?.name === 'string')) {
+      setImportError('Environment hazards must be a list of named entries.');
+      return;
+    }
+    setNewEncounter({
+      name: data.name,
+      monsters: data.monsters.map((m: Monster) => ({ ...m, count: m.count ?? 1 })),
+      difficulty: typeof data.difficulty === 'string' ? data.difficulty : '',
+      environment_json: hazards,
+    });
+    clearImport();
+    setIsCreating(true);
+    toast.success('Encounter pasted — review and save.');
+  }
 
-      // If it's a full Prep Pack with advanced fields, import it directly
-      if (data.maps || data.notes || data.automation_presets) {
-        const res = await fetch('/api/prep-packs/import', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: text
-        });
-        if (!res.ok) throw new Error();
-        toast.success('Prep Pack imported successfully!');
-        fetchEncounters();
+  async function handlePaste() {
+    const attempt = ++readAttempt.current;
+    let text = '';
+    try {
+      text = await navigator.clipboard?.readText?.() ?? '';
+    } catch {
+      // A blocked clipboard still permits a normal paste into a text field.
+    }
+    if (attempt !== readAttempt.current) return;
+    if (text.trim()) reviewImport(text);
+    else setImportText('');
+  }
+
+  async function importPack() {
+    if (importing || !packName || !importText) return;
+    setImporting(true);
+    setImportError('');
+    try {
+      const response = await fetch('/api/prep-packs/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: importText,
+      });
+      if (!response.ok) {
+        setImportError('Import failed. Check the pack and your DM access, then try again.');
         return;
       }
-
-      setNewEncounter({ name: data.name, monsters: data.monsters, difficulty: data.difficulty || '', environment_json: data.environment_json || [] });
-      setIsCreating(true);
-      toast.success('Encounter pasted — review and save.');
+      clearImport();
+      toast.success('Prep pack imported.');
+      fetchEncounters();
     } catch {
-      toast.error('Clipboard does not contain a valid encounter or prep pack.');
+      setImportError('Could not confirm the import. Check the library before retrying.');
+    } finally {
+      setImporting(false);
     }
-  };
+  }
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+    <Dialog open={open} onOpenChange={v => !v && !importing && onClose()}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col gap-0 p-0">
         <DialogHeader className="p-4 border-b border-border shrink-0">
           <DialogTitle className="font-display flex items-center gap-2">
             <Swords className="h-5 w-5 text-primary" /> Encounter Library
           </DialogTitle>
+          <DialogDescription className="sr-only">Create, review or import an encounter.</DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1">
+        <div className="min-h-0 overflow-y-auto">
           <div className="p-4">
-            {isCreating ? (
+            {importText !== null ? (
+              <div className="space-y-3">
+                {packName ? (
+                  <p className="break-words text-sm" role="status">
+                    Import <strong>{packName}</strong> as a new encounter in your library?
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <Label htmlFor="encounter-json">Encounter or prep pack JSON</Label>
+                    <Textarea
+                      id="encounter-json" autoFocus rows={7} spellCheck={false}
+                      placeholder="Paste JSON here" className="font-mono text-base sm:text-sm"
+                      value={importText}
+                      onChange={event => { setImportText(event.target.value); setImportError(''); }}
+                    />
+                  </div>
+                )}
+                {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" disabled={importing} onClick={clearImport}>Cancel</Button>
+                  {packName ? (
+                    <>
+                      <Button variant="outline" disabled={importing} onClick={() => { setPackName(''); setImportError(''); }}>Edit JSON</Button>
+                      <Button disabled={importing} onClick={importPack}>{importing ? 'Importing…' : 'Import prep pack'}</Button>
+                    </>
+                  ) : (
+                    <Button disabled={!importText.trim()} onClick={() => reviewImport(importText)}>Review JSON</Button>
+                  )}
+                </div>
+              </div>
+            ) : isCreating ? (
               <div className="space-y-5 animate-in fade-in duration-200">
                 <div className="space-y-2">
                   <Label className="text-[10px] uppercase tracking-wider text-gold">Encounter Name</Label>
@@ -240,7 +330,7 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
               <div className="space-y-3">
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setIsCreating(true)}
+                    onClick={() => { clearImport(); setIsCreating(true); }}
                     className="flex-1 border-2 border-dashed border-border rounded-lg p-4 text-muted-foreground hover:text-primary hover:border-primary/50 transition-all font-bold uppercase tracking-widest text-xs"
                   >
                     + Create New Encounter
@@ -297,7 +387,7 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
               </div>
             )}
           </div>
-        </ScrollArea>
+        </div>
       </DialogContent>
     </Dialog>
   );
