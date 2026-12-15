@@ -775,6 +775,7 @@ When a map is active, defense chips show Armor Class and conditions only when th
 
 ### Read the Token Legend
 
+- **Show hidden tokens in my DM view** toggles hidden pieces on your own map. The eye button is pressed when you can see them. Player and cast views keep their existing visibility rules.
 - Exact HP stays visible when your view is allowed to receive it. Otherwise, a supplied **Healthy**, **Bloodied**, **Critical**, or **Dead** label can appear in the legend and the token's accessible description.
 - A label does not reveal an HP total or percentage. Missing or unrecognized health information is not treated as Healthy.
 - Choose **About this legend** beside **Token legend** for an explanation of the values supplied to your view. A missing AC, condition, or health badge does not establish that the value is empty or hidden.
@@ -850,6 +851,10 @@ For pre-planned encounters:
 1. Click **Encounters** in the combat controls
 2. Create a named encounter with a list of monsters (name, HP, AC, count)
 3. Click **Start Encounter** to clear the tracker and spawn all monsters + party PCs at once
+
+To paste JSON, open **Encounters → Import Pack**. If the browser cannot read the clipboard, paste into **Encounter or prep pack JSON** and choose **Review JSON**. You can correct an error in place.
+
+For a basic encounter, review the monsters before choosing **Save Encounter**. For a full prep pack, check its name and choose **Import prep pack**, **Edit JSON**, or **Cancel**. Pasting alone saves nothing.
 
 > **Tip:** The automation system can auto-apply aura effects and process turn-start/turn-end triggers if you've configured them in the Automation panel.`,
   },
