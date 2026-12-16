@@ -1,5 +1,6 @@
+import { useManualCopy } from './ManualCopy';
 import { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { ScrollArea } from './ui/scroll-area';
 import { Badge } from './ui/badge';
@@ -42,6 +43,7 @@ export function CombatReportModal({ open, onClose, data }: CombatReportModalProp
       .catch(() => {});
   }, [open]);
 
+  const {copy, fallback} = useManualCopy(open ? data : null);
   if (!data) return null;
 
   const handleSave = async () => {
@@ -69,8 +71,7 @@ export function CombatReportModal({ open, onClose, data }: CombatReportModalProp
 
   const handleCopy = () => {
     if (data.report) {
-      navigator.clipboard.writeText(data.report);
-      toast.success('Copied to clipboard');
+      void copy(data.report);
     }
   };
 
@@ -88,6 +89,7 @@ export function CombatReportModal({ open, onClose, data }: CombatReportModalProp
               </Badge>
             )}
           </DialogTitle>
+          <DialogDescription className="sr-only">Review combat, copy the report or save it to the archive.</DialogDescription>
           {worldDate && (
             <p className="text-[10px] text-muted-foreground font-display tracking-wider uppercase mt-1">
               {worldDate}
@@ -98,6 +100,7 @@ export function CombatReportModal({ open, onClose, data }: CombatReportModalProp
         {/* Content */}
         <ScrollArea className="flex-1">
           <div className="p-6 space-y-6">
+            {fallback}
             {data.report ? (
               <ReportRenderer markdown={data.report} />
             ) : (

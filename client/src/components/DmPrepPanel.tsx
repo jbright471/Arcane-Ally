@@ -114,6 +114,10 @@ export function DmPrepPanel({ isOpen, onClose, contextFilter }: { isOpen: boolea
         {selected !== null ? <>
           <Button variant="outline" onClick={() => setSelected(null)}>Back to notes</Button>
           {selected !== 'new' && !selectedNote && !loading && <p role="status">This note is no longer available. Any unsaved draft is retained until you close the panel.</p>}
+          {contextFilter?.type === 'map_marker' && contextFilter.id != null &&
+            selectedNote?.linked_type === 'map_marker' && selectedNote.linked_id != null &&
+            selectedNote.linked_id !== contextFilter.id &&
+            <p role="status" className="rounded border border-primary/40 bg-primary/10 p-3 text-sm">This note belongs to another scene.</p>}
           {draft && <fieldset disabled={saving} className="space-y-4">
             <label className="block text-sm">Title<Input value={draft.title} onChange={event => change({ title: event.target.value })} /></label>
             <PrepReferenceEditor value={draft.content} onChange={content => change({ content })} notes={notes} currentId={typeof selected === 'number' ? selected : undefined} />

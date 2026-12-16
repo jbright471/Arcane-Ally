@@ -1,3 +1,4 @@
+const { validateMonsters, validatePresets } = require('../lib/encounterData');
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
@@ -27,7 +28,13 @@ router.get('/', (req, res) => {
 
 router.post('/', (req, res) => {
     const { name, monsters, difficulty, tags, environment_json, maps_json, notes_json, automation_presets_json } = req.body;
-    if (!name || !monsters || !Array.isArray(monsters)) {
+    try {
+        validateMonsters(monsters);
+        validatePresets(automation_presets_json ?? []);
+    } catch (err) {
+        return res.status(400).json({ error: err.message });
+    }
+    if (!name || typeof name !== 'string' || !name.trim()) {
         return res.status(400).json({ error: 'name and monsters[] required' });
     }
     try {
@@ -168,13 +175,22 @@ function spawnMonster(monsterData) {
     return getTrackerState();
 }
 
-function startEncounter(encounterId, partyCharacters) {
-    db.prepare('DELETE FROM initiative_tracker').run();
+const startEncounter = db.transaction((encounterId, partyCharacters) => {
 
     const encounter = db.prepare('SELECT * FROM encounters WHERE id = ?').get(encounterId);
     if (!encounter) return null;
 
     const monsters = JSON.parse(encounter.monsters);
+    validateMonsters(monsters);
+    const presets = JSON.parse(encounter.automation_presets_json || '[]');
+    const notes = JSON.parse(encounter.notes_json || '[]');
+    validatePresets(presets);
+    if (!Array.isArray(notes) || notes.some(n => !n || typeof n !== 'object') ||
+        (!monsters.length && !partyCharacters.length)) {
+        throw new Error('Invalid or empty encounter');
+    }
+    db.prepare('DELETE FROM initiative_tracker').run();
+    db.prepare('DELETE FROM automation_presets WHERE encounter_id IS NOT NULL').run();
     const insertStmt = db.prepare(`
         INSERT INTO initiative_tracker (
             entity_name, entity_type, initiative, current_hp, max_hp, ac,
@@ -221,8 +237,6 @@ function startEncounter(encounterId, partyCharacters) {
     }
 
     // Load Sandboxed Automation Presets
-    let presets = [];
-    try { presets = JSON.parse(encounter.automation_presets_json || '[]'); } catch { presets = []; }
     if (presets.length > 0) {
         const insertPreset = db.prepare(`
             INSERT INTO automation_presets (name, preset_type, trigger_phase, effects_json, targets_json, description, encounter_id)
@@ -242,8 +256,12 @@ function startEncounter(encounterId, partyCharacters) {
     }
 
     resortTracker();
+    require('../services/effects-engine').startCombatSession(db, { encounterId, name: encounter.name });
+    require('../services/effects-engine/auras').clearAllAuras(db);
+    require('../services/effects-engine/smartPins').saveSmartPins(db, notes);
+    db.exec("INSERT OR REPLACE INTO campaign_state (key,value) VALUES ('combat_round','1'), ('combat_turn_index','0')");
     return getTrackerState();
-}
+});
 
 function resortTracker() {
     const entries = db.prepare('SELECT * FROM initiative_tracker ORDER BY initiative DESC, id ASC').all();

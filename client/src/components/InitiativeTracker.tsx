@@ -1,3 +1,4 @@
+import { SessionLibrary } from './SessionLibrary';
 import { useState, useEffect, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
@@ -241,7 +242,8 @@ export function InitiativeTracker() {
   const activeEntity = tracker.find(e => e.is_active);
   const activeIndex = tracker.findIndex(e => e.is_active);
 
-  const handleStartCombat = () => socket.emit('start_encounter', { encounterId: 1 });
+  const [choosing, setChoosing] = useState(false);
+  useEffect(() => { if (isCombatActive || !isDm) setChoosing(false); }, [isCombatActive, isDm]);
   const handleEndCombat = () => {
     if (!confirm('End combat? An AI battle report will be generated.')) return;
     setIsEnding(true);
@@ -338,12 +340,13 @@ export function InitiativeTracker() {
                   <History className="h-3.5 w-3.5 mr-1" /> Snapshots
                 </Button>
               )}
-              <Button onClick={handleStartCombat} size="sm" className="font-display h-8">
+              {dmRoomReady && <Button onClick={() => setChoosing(true)} size="sm" className="font-display h-8">
                 <Swords className="h-4 w-4 mr-1" /> Start Combat
-              </Button>
+              </Button>}
             </div>
           </div>
-          {/* Allow pre-spawning monsters before combat starts */}
+          {choosing && isDm && <SessionLibrary close={() => setChoosing(false)} />}
+          {dmRoomReady && <>
           <Button
             variant="ghost"
             size="sm"
@@ -353,6 +356,7 @@ export function InitiativeTracker() {
             <Plus className="h-3 w-3 mr-1" /> Add Monster / NPC
           </Button>
           {showSpawner && <InlineSpawner onSpawn={handleSpawn} />}
+          </>}
         </CardContent>
       </Card>
       <CombatReportModal
