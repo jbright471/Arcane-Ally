@@ -19,7 +19,7 @@ afterEach(() => vi.unstubAllGlobals());
 function openImport(clipboard?: { readText: () => Promise<string> }) {
   vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { clipboard }));
   render(<EncounterBuilderModal open onClose={vi.fn()} onStartEncounter={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Import Pack' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Paste JSON' }));
 }
 
 const review = () => fireEvent.click(screen.getByRole('button', { name: 'Review JSON' }));
@@ -51,13 +51,13 @@ it('lets a DM cancel a full pack or explicitly confirm one import', async () => 
   review();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(writes()).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: 'Import Pack' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Paste JSON' }));
   expect(await screen.findByLabelText('Encounter or prep pack JSON')).toHaveValue('');
   fireEvent.change(screen.getByLabelText('Encounter or prep pack JSON'), { target: { value: pack } });
   review();
   expect(writes()).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: 'Import prep pack' }));
-  expect(await screen.findByRole('button', { name: 'Import Pack' })).toBeEnabled();
+  expect(await screen.findByRole('button', { name: 'Paste JSON' })).toBeEnabled();
   expect(writes()).toEqual([['/api/prep-packs/import', expect.objectContaining({ body: pack })]]);
 });
 
@@ -79,4 +79,35 @@ it('keeps malformed encounter entries editable instead of opening a broken revie
   expect(await screen.findByRole('alert')).toHaveTextContent(/monsters array/);
   expect(screen.getByLabelText('Encounter or prep pack JSON')).toHaveValue(invalid);
   expect(writes()).toHaveLength(0);
+});
+
+it('previews exported metadata and requires explicit confirmation', async () => {
+  openImport({ readText: async () => JSON.stringify({...encounter, maps_json:[{name:'Tower'}], notes_json:[{}]}) });
+  expect(await screen.findByText(/1 map/)).toBeVisible();
+  expect(writes()).toHaveLength(0);
+});
+
+it('distinguishes a failed library read and retries', async () => {
+  request.mockResolvedValueOnce(new Response(null,{status:403}));
+  render(<EncounterBuilderModal open onClose={vi.fn()} onStartEncounter={vi.fn()} />);
+  fireEvent.click(await screen.findByText('Retry'));
+  expect(await screen.findByText(/No encounters saved/)).toBeVisible();
+});
+
+it('copies just name and monsters manually without clipboard support',async()=>{
+  request.mockResolvedValueOnce(Response.json([{...encounter,id:7}]));
+  render(<EncounterBuilderModal open onClose={vi.fn()} onStartEncounter={vi.fn()} />);
+  fireEvent.click(await screen.findByTitle('Copy JSON text'));
+  expect(await screen.findByLabelText('Copy manually')).toHaveValue(JSON.stringify(encounter,null,2));
+});
+
+it('checks for a saved copy after a lost response without resubmitting',async()=>{
+  openImport({readText:async()=>pack});
+  const confirm=await screen.findByRole('button',{name:'Import prep pack'});
+  request.mockRejectedValueOnce(new Error('offline'));
+  request.mockResolvedValueOnce(Response.json([{...encounter,id:7}]));
+  fireEvent.click(confirm);
+  expect(await screen.findByText(/now: 1/)).toBeVisible();
+  expect(confirm).toBeDisabled();
+  expect(writes()).toHaveLength(1);
 });

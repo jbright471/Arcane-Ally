@@ -21,8 +21,10 @@ it('navigates outside the scene filter without discarding a draft, saves, and cl
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Forest draft' } });
   fireEvent.click(screen.getByRole('button', { name: 'Tower' }));
   expect(screen.getByLabelText('Title')).toHaveValue('Tower');
+  expect(screen.getByText(/belongs to another scene/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Back to notes' }));
   fireEvent.click(screen.getByRole('button', { name: /Forest/ }));
+  expect(screen.queryByText(/belongs to another scene/)).toBeNull();
   expect(screen.getByLabelText('Title')).toHaveValue('Forest draft');
   fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
   await waitFor(() => expect(request.mock.calls.some(call => call[1]?.method === 'PATCH')).toBe(true));

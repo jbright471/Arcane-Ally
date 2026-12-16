@@ -10,6 +10,11 @@ end = source.index("if (( ${#BLOCKED_FILES[@]} > 0 )); then", start)
 policy = source[start:end]
 script = 'CHANGED_FILES=("$@")\n' + policy + '\nprintf "%s %s" "$RUNTIME_CHANGE" "${#BLOCKED_FILES[@]}"\n'
 cases = {
+    "server/routes/initiative.js": "1 0",
+    "server/routes/prepPacks.js": "1 0",
+    "server/lib/encounterData.js": "1 0",
+    "server/test/encounterSafety.test.js": "0 0",
+    "server/routes/initiative.js.bak": "0 1",
     "client/src/App.tsx": "1 0",
     "client/package.json": "1 0",
     "client/vite.config.ts": "1 0",

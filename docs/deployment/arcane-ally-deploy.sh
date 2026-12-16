@@ -214,10 +214,10 @@ RUNTIME_CHANGE=0
 BLOCKED_FILES=()
 for changed_file in "${CHANGED_FILES[@]}"; do
   case "$changed_file" in
-    client/src/*|client/public/*|client/index.html|client/package.json|client/package-lock.json|client/vite.config.ts|server/package.json|server/package-lock.json|server/server.js|server/routes/maps.js|server/routes/characters.js|server/lib/uvttPreview.js|Dockerfile)
+    client/src/*|client/public/*|client/index.html|client/package.json|client/package-lock.json|client/vite.config.ts|server/package.json|server/package-lock.json|server/server.js|server/routes/initiative.js|server/routes/prepPacks.js|server/lib/encounterData.js|server/routes/maps.js|server/routes/characters.js|server/lib/uvttPreview.js|Dockerfile)
       RUNTIME_CHANGE=1
       ;;
-    docs/*|.github/*|README.md|CHANGELOG.md|LICENSE|client/README.md|client/eslint.config.js|server/test/productionServerSecurity.test.js|server/test/dependencySecurity.test.js|server/test/characterInspector.test.js|server/test/uvttPreview.test.js|server/test/clientStateProjection.test.js)
+    docs/*|.github/*|README.md|CHANGELOG.md|LICENSE|client/README.md|client/eslint.config.js|server/test/encounterSafety.test.js|server/test/productionServerSecurity.test.js|server/test/dependencySecurity.test.js|server/test/characterInspector.test.js|server/test/uvttPreview.test.js|server/test/clientStateProjection.test.js)
       ;;
     *)
       BLOCKED_FILES+=("$changed_file")

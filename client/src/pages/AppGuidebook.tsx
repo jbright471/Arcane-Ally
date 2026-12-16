@@ -799,7 +799,7 @@ During a disconnect, wait for the connection and fresh state to return. The boar
 For an immersive in-person table experience, use **Cast Link** in the DM Command Center and open the generated link on a secondary monitor or TV. The credential is stored for that tab only, and the view is read-only and updates live.
 
 - Party members show exact HP when shared; withheld values appear as **Health not shared**.
-- A revoked or expired cast link requires a new link from the DM. A cast tab stays read-only even in a browser where the DM is signed in.
+- A revoked or replaced cast link requires a new link from the DM. A cast tab stays read-only even in a browser where the DM is signed in.
 - Revealed monsters show a broad health label instead of exact HP, maximum HP, or AC.
 - Monsters hidden with the **eye** control do not appear at all.
 - Private sheets, future boss phases, effect details, notes, and DM tools are never sent to the cast view.
@@ -850,11 +850,11 @@ For pre-planned encounters:
 
 1. Click **Encounters** in the combat controls
 2. Create a named encounter with a list of monsters (name, HP, AC, count)
-3. Click **Start Encounter** to clear the tracker and spawn all monsters + party PCs at once
+3. Choose **Start** beside the encounter you want. Confirm before replacing an active fight. **Start Combat** opens the same library. Party members join when initiative sync is enabled.
 
-To paste JSON, open **Encounters → Import Pack**. If the browser cannot read the clipboard, paste into **Encounter or prep pack JSON** and choose **Review JSON**. You can correct an error in place.
+To paste JSON, open **Encounters → Paste JSON**. If the browser cannot read the clipboard, paste into **Encounter or prep pack JSON** and choose **Review JSON**. You can correct an error in place.
 
-For a basic encounter, review the monsters before choosing **Save Encounter**. For a full prep pack, check its name and choose **Import prep pack**, **Edit JSON**, or **Cancel**. Pasting alone saves nothing.
+For a basic encounter, review the monsters before choosing **Save Encounter**. For a full prep pack, check its name and choose **Import prep pack**, **Edit JSON**, or **Cancel**. Pasting alone saves nothing. Copy JSON includes only the name and monsters. Use Export for the full encounter. If copying fails, select the text in Copy manually.
 
 > **Tip:** The automation system can auto-apply aura effects and process turn-start/turn-end triggers if you've configured them in the Automation panel.`,
   },
@@ -1095,7 +1095,7 @@ Ask your DM to share the companion URL for your character. They can generate it 
 
 1. DM opens your character sheet
 2. Clicks the **📱 phone icon** in the sheet header
-3. The URL is copied to clipboard — they send it to you
+3. If copying fails, use **Copy again** or **Reveal privately** before closing the dialog. The DM can replace or revoke access from **Manage links** on the DM Dashboard.
 
 The generated URL includes a private access credential after the \`#\` fragment. Treat it like a password and send it only to that character's player.
 
@@ -1214,9 +1214,9 @@ Private notes that only the DM can see, stored separately from party notes. Use 
 ## Portable Encounter Packs
 
 DMs can quickly scaffold full combat scenarios using lightweight **Encounter Packs**.
-1. Click the **Import Pack** button (next to Encounters) on the DM Dashboard.
-2. Select an Encounter Pack JSON file. 
-3. The pack is rigorously validated and securely unpacked, immediately populating the Encounter Library with monsters, map notes, and dedicated automation presets—all sandboxed without affecting your global settings.
+1. Choose **Import file** on the DM Dashboard or **Paste JSON** in Encounters.
+2. Review the name and counts. Matching names create separate copies. Map references still require their images.
+3. Confirm **Import prep pack** or cancel. Basic encounters open as editable drafts.
 
 ## NPC Manager
 
