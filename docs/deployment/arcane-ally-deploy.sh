@@ -343,7 +343,7 @@ finally:
     source.close()
 PY
 
-OLD_IMAGE_ID="$(docker image inspect "arcane-ally-backend:$CURRENT_SHORT" --format '{{.Id}}')"
+OLD_IMAGE_ID="$(docker inspect "$BACKEND_CONTAINER" --format '{{.Image}}')"
 NEW_IMAGE_ID="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
 python3 - "$BACKUP_DIR/manifest.json" "$TIMESTAMP" "$CURRENT_SHA" "$TARGET_SHA" "$OLD_IMAGE_ID" "$NEW_IMAGE_ID" <<'PY'
 import json
@@ -377,6 +377,11 @@ if text.count(old_full) != 2:
 text = text.replace(old_full, new_full)
 if text.count(old_short) != 3:
     raise SystemExit("expected exactly three live short-revision references in Compose")
+# Retire the one-off image suffix. Use exactly the image tested in staging.
+image = f"arcane-ally-backend:{old_short}"
+text = text.replace(image + "-node22-sec20261215", image)
+if not any(line.strip() == "image: " + image for line in text.splitlines()):
+    raise SystemExit("unexpected Arcane Ally backend image reference")
 text = text.replace(old_short, new_short)
 mode = stat.S_IMODE(path.stat().st_mode)
 temporary = path.with_suffix(path.suffix + ".arcane-next")
@@ -436,6 +441,7 @@ with urllib.request.urlopen(sys.argv[1], timeout=5) as response:
         raise SystemExit("backend health payload did not report ok")
 PY
 
+[[ "$(docker inspect "$BACKEND_CONTAINER" --format '{{.Image}}')" == "$NEW_IMAGE_ID" ]] || rollback 1
 [[ "$(container_revision "$BACKEND_CONTAINER")" == "$TARGET_SHA" ]] || fail "backend revision label does not match target"
 [[ "$(container_revision "$FRONTEND_CONTAINER")" == "$TARGET_SHA" ]] || fail "frontend revision label does not match target"
 [[ "$(container_state "$BACKEND_CONTAINER")" == "running" ]] || fail "backend is not running"
