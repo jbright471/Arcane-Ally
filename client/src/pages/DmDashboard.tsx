@@ -1,4 +1,4 @@
-import { dmFetch } from '../lib/dmFetch';
+import { AccessLinks } from '../components/AccessLinks';
 import { useState, useRef } from 'react';
 import { useGame } from '../context/GameContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -28,7 +28,7 @@ import { Soundboard } from '../components/Soundboard';
 import { NPCManager } from '../components/NPCManager';
 import { LootManager } from '../components/LootManager';
 import { BuffManagerModal } from '../components/BuffManagerModal';
-import { EncounterBuilderModal } from '../components/EncounterBuilderModal';
+import { SessionLibrary } from '../components/SessionLibrary';
 import { Compendium } from '../components/Compendium';
 import { CombatRecoveryModal } from '../components/CombatRecoveryModal';
 import { EffectPresetLibrary } from '../components/combat/EffectPresetLibrary';
@@ -38,7 +38,6 @@ import { parseLoreMessage } from '../lib/loreParser';
 import {
   Eye, Swords, Users, Gem, Scroll, Sparkles, Map,
   FlagOff, Plus, BookOpen, ShieldAlert, Send, Zap, NotebookPen, StickyNote, History, Upload,
-  MonitorUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import socket from '../socket';
@@ -90,27 +89,14 @@ export default function DmDashboard() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleImportPack = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const [importFile, setImportFile] = useState<File>();
+  function handleImportPack(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
     if (!file) return;
-    try {
-      const text = await file.text();
-      const pack = JSON.parse(text);
-      const res = await fetch('/api/prep-packs/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(pack)
-      });
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || 'Import failed');
-      }
-      toast.success('Encounter pack imported successfully!');
-    } catch (err: any) {
-      toast.error('Import failed: ' + err.message);
-    }
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
+    setImportFile(file);
+    setShowEncounterLibrary(true);
+    event.target.value = '';
+  }
 
   const handleToggleCondition = (charId: string, conditions: string[], condition: string) => {
     const has = conditions.map(c => c.toLowerCase()).includes(condition.toLowerCase());
@@ -161,32 +147,6 @@ export default function DmDashboard() {
     });
   };
 
-  const handleStartEncounter = (encounterId: number) => {
-    socket.emit('start_encounter', { encounterId });
-  };
-
-  const handleCopyCastLink = async () => {
-    if (!state.dmToken) {
-      toast.error('DM authentication is required to generate a cast link.');
-      return;
-    }
-    try {
-      const response = await dmFetch('/api/access-grants/cast', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: '{}',
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'Could not generate link');
-      await navigator.clipboard.writeText(`${window.location.origin}${payload.link}`);
-      toast.success('Read-only cast link copied!');
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not generate cast link');
-    }
-  };
-
   return (
     <div className="space-y-4 pb-6">
       {/* Modals */}
@@ -194,11 +154,8 @@ export default function DmDashboard() {
       <LootManager open={showLootManager} onClose={() => setShowLootManager(false)} />
       <LootDropModal open={showLootDrop} onClose={() => setShowLootDrop(false)} />
       <BuffManagerModal open={showBuffManager} onClose={() => setShowBuffManager(false)} />
-      <EncounterBuilderModal
-        open={showEncounterLibrary}
-        onClose={() => setShowEncounterLibrary(false)}
-        onStartEncounter={handleStartEncounter}
-      />
+      {showEncounterLibrary && <SessionLibrary file={importFile}
+        close={() => { setShowEncounterLibrary(false); setImportFile(undefined); }} />}
       <DmAutomationPanel open={showAutomation} onClose={() => setShowAutomation(false)} />
       <CombatRecoveryModal open={showRecovery} onOpenChange={setShowRecovery} />
       <Compendium open={showCompendium} onClose={() => setShowCompendium(false)} />
@@ -292,14 +249,7 @@ export default function DmDashboard() {
           >
             <Zap className="h-4 w-4 mr-1" /> Automation
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleCopyCastLink}
-            className="font-display border-primary/30 text-primary hover:bg-primary/10"
-          >
-            <MonitorUp className="h-4 w-4 mr-1" /> Cast Link
-          </Button>
+          <AccessLinks />
           <Button
             variant="outline"
             size="sm"
@@ -442,7 +392,7 @@ export default function DmDashboard() {
                 </Button>
                 <input type="file" ref={fileInputRef} className="hidden" accept=".json" onChange={handleImportPack} />
                 <Button size="sm" variant="outline" className="h-8 text-xs text-primary border-primary/30 hover:bg-primary/10" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="h-3 w-3 mr-1" /> Import Pack
+                  <Upload className="h-3 w-3 mr-1" /> Import file
                 </Button>
                 <Button size="sm" variant="outline" className="h-8 text-xs border-amber-500/30 text-amber-400 hover:bg-amber-500/10" onClick={() => setShowRecovery(true)}>
                   <History className="h-3 w-3 mr-1" /> Recover

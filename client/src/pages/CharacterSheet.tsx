@@ -1,3 +1,4 @@
+import { AccessLinks } from '../components/AccessLinks';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
 import { rollDice, type AbilityScore } from '../types/character';
@@ -7,7 +8,7 @@ import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import {
   Heart, Shield, Footprints, Trash2, ArrowLeft, Swords,
-  Sparkles, RefreshCw, Brain, Zap, Dices, ChevronDown, ChevronUp, Smartphone,
+  Sparkles, RefreshCw, Brain, Zap, Dices, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import { type RollFeedEvent, getRollTypeMeta } from '../types/effects';
 import { DiceRoller } from '../components/DiceRoller';
@@ -176,29 +177,6 @@ export default function CharacterSheet() {
     });
   };
 
-  const handleCopyCompanionLink = async () => {
-    if (!state.dmToken) {
-      toast.error('DM authentication is required to generate a companion link.');
-      return;
-    }
-    try {
-      const response = await fetch('/api/access-grants/player', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ characterId: Number(character.id) }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'Could not generate link');
-      const url = `${window.location.origin}${payload.link}`;
-      await navigator.clipboard.writeText(url);
-      toast.success('Secure companion link copied!', { duration: 4000 });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not generate companion link');
-    }
-  };
-
   // ── Layout ─────────────────────────────────────────────────────────────────
   return (
     <div className="max-w-7xl mx-auto pb-20 px-4 sm:px-6">
@@ -221,14 +199,7 @@ export default function CharacterSheet() {
           </div>
           <div className="flex gap-2 shrink-0">
             <RestManager character={character} />
-            <Button
-              variant="outline"
-              size="sm"
-              title="Copy companion view URL for player"
-              onClick={handleCopyCompanionLink}
-            >
-              <Smartphone className="h-4 w-4" />
-            </Button>
+            <AccessLinks characterId={Number(character.id)} />
             <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing}>
               <RefreshCw className={`h-4 w-4 mr-1 ${isSyncing ? 'animate-spin' : ''}`} />
               Sync DDB

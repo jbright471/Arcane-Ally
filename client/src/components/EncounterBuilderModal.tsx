@@ -1,3 +1,4 @@
+import { useManualCopy } from './ManualCopy';
 import { useState, useEffect, useRef } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -33,10 +34,11 @@ const EMPTY_MONSTER: Monster = { name: '', hp: 20, ac: 12, initiative_mod: 0, co
 interface EncounterBuilderProps {
   open: boolean;
   onClose: () => void;
-  onStartEncounter: (id: number) => void;
+  onStartEncounter: (id: number) => Promise<boolean>;
+  ready?: boolean; active?: boolean; file?: File;
 }
 
-export function EncounterBuilderModal({ open, onClose, onStartEncounter }: EncounterBuilderProps) {
+export function EncounterBuilderModal({ open, onClose, onStartEncounter, ready = true, active, file }: EncounterBuilderProps) {
   const [encounters, setEncounters] = useState<Encounter[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [newEncounter, setNewEncounter] = useState<{ 
@@ -50,28 +52,84 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
   const [packName, setPackName] = useState('');
   const [importError, setImportError] = useState('');
   const [importing, setImporting] = useState(false);
+  const {copy, fallback} = useManualCopy(open);
+  const [summary, setSummary] = useState('');
+  const [uncertain, setUncertain] = useState(false);
+  const [listState, setListState] = useState<'loading'|'failed'|'ready'>('loading');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const listAttempt = useRef(0);
   const readAttempt = useRef(0);
 
   function clearImport() {
     readAttempt.current++;
+    setUncertain(false);
+    setSummary('');
     setImportText(null);
     setPackName('');
     setImportError('');
   }
 
   useEffect(() => {
-    if (open) fetchEncounters();
+    if (open) void fetchEncounters();
     else clearImport();
+    return () => { readAttempt.current++; listAttempt.current++; };
   }, [open]);
 
-  const fetchEncounters = async () => {
-    const res = await fetch('/api/encounters');
-    const data = await res.json();
-    setEncounters(Array.isArray(data) ? data : []);
-  };
+  useEffect(() => {
+    if (!file || !open) return;
+    const id = ++readAttempt.current;
+    setImportText('');
+    file.text().then(text => {
+      if (id === readAttempt.current) reviewImport(text);
+    }).catch(() => {
+      if (id === readAttempt.current) setImportError('Could not read file. Paste JSON below.');
+    });
+    return () => { readAttempt.current++; };
+  }, [file, open]);
+
+  async function fetchEncounters() {
+    const id = ++listAttempt.current;
+    setListState('loading');
+    try {
+      const res = await fetch('/api/encounters');
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (!Array.isArray(data)) throw Error();
+      if (id !== listAttempt.current) return;
+      setEncounters(data);
+      setListState('ready');
+    } catch {
+      if (id === listAttempt.current) setListState('failed');
+    }
+  }
+
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try { await action(); }
+    catch { setError('Could not confirm the change. Check the library or tracker before retrying.'); }
+    finally { setBusy(false); }
+  }
+
+  function start(enc: Encounter) {
+    if (!ready || (active && !confirm('Replace current combat with “' + enc.name + '”?'))) return;
+    void run(async () => {
+      if (await onStartEncounter(enc.id)) onClose();
+      else {
+        setError('Could not start this encounter. Check your connection and selection.');
+        await fetchEncounters();
+      }
+    });
+  }
 
   const addMonster = () => {
-    if (!monsterForm.name) return;
+    if (!monsterForm.name.trim() || !Number.isSafeInteger(monsterForm.count) || monsterForm.count < 1) {
+      setError('Enter a name and positive quantity.');
+      return;
+    }
+    setError('');
     setNewEncounter(prev => ({ ...prev, monsters: [...prev.monsters, { ...monsterForm }] }));
     setMonsterForm(EMPTY_MONSTER);
   };
@@ -81,31 +139,29 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
   };
 
   const handleSave = async () => {
-    if (!newEncounter.name || newEncounter.monsters.length === 0) return;
+    if (!newEncounter.name.trim() || newEncounter.monsters.length === 0) return;
     const res = await fetch('/api/encounters', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newEncounter)
     });
-    if (res.ok) {
-      setIsCreating(false);
-      setNewEncounter({ name: '', monsters: [], difficulty: '', environment_json: [] });
-      fetchEncounters();
-      toast.success('Encounter saved');
-    }
+    if (!res.ok) { setError('Save failed. Your draft is still here. Check the name and quantities.'); return; }
+    setIsCreating(false);
+    setNewEncounter({ name: '', monsters: [], difficulty: '', environment_json: [] });
+    await fetchEncounters();
+    toast.success('Encounter saved');
   };
 
-  const handleDuplicate = async (id: number) => {
-    try {
-      const res = await fetch(`/api/encounters/${id}/duplicate`, { method: 'POST' });
-      if (res.ok) {
-        toast.success('Encounter duplicated');
-        fetchEncounters();
-      }
-    } catch (err) {
-      toast.error('Failed to duplicate encounter');
-    }
-  };
+  function changeEntry(enc: Encounter, remove: boolean) {
+    if (remove && !confirm('Delete “' + enc.name + '” from your library?')) return;
+    void run(async () => {
+      const res = await fetch('/api/encounters/' + enc.id + (remove ? '' : '/duplicate'),
+        {method: remove ? 'DELETE' : 'POST'});
+      if (!res.ok) throw Error();
+      toast.success(remove ? 'Encounter deleted' : 'Encounter duplicated');
+      await fetchEncounters();
+    });
+  }
 
   const handleExport = async (enc: Encounter) => {
     try {
@@ -115,17 +171,13 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
     }
   };
 
-  const handleDelete = async (id: number) => {
-    await fetch(`/api/encounters/${id}`, { method: 'DELETE' });
-    fetchEncounters();
-  };
-
-  const handleCopy = (enc: Encounter) => {
-    navigator.clipboard.writeText(JSON.stringify({ name: enc.name, monsters: enc.monsters }, null, 2));
-    toast.success(`"${enc.name}" copied to clipboard.`);
-  };
+  function handleCopy(enc:Encounter) {
+    void copy(JSON.stringify({name:enc.name, monsters:enc.monsters}, null, 2));
+  }
 
   function reviewImport(text: string) {
+    setUncertain(false);
+    setSummary('');
     setImportText(text);
     setImportError('');
     let data;
@@ -137,17 +189,34 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
     }
     if (typeof data?.name !== 'string' || !data.name.trim() || !Array.isArray(data.monsters)
       || !data.monsters.every((m: Monster) => typeof m?.name === 'string' && m.name.trim()
-        && Number.isFinite(m.hp) && Number.isFinite(m.ac) && (m.count == null || Number.isInteger(m.count)))) {
-      setImportError('Include a name and a monsters array with a name, numeric HP and AC for each monster.');
+        && Number.isFinite(m.hp) && Number.isFinite(m.ac) && (m.count == null || (Number.isSafeInteger(m.count) && m.count > 0)))) {
+      setImportError('Include a name and a monsters array with a name, numeric HP and AC, and a positive whole quantity for each monster.');
       return;
     }
-    if (data.maps || data.notes || data.automation_presets) {
-      setPackName(data.name);
-      return;
+    const sections = ['maps', 'notes', 'automation_presets'];
+    const counts = [];
+    for (const key of sections) {
+      const stored = data[key + '_json'];
+      if (key in data && stored !== undefined && JSON.stringify(stored) !== JSON.stringify(data[key])) {
+        setImportError('Conflicting ' + key + ' fields. Keep only one version.');
+        return;
+      }
+      const list = key in data ? data[key] : stored === undefined ? [] : stored;
+      if (!Array.isArray(list)) { setImportError('Check the ' + key + ' list.'); return; }
+      counts.push(list.length);
     }
     const hazards = data.environment_json ?? [];
     if (!Array.isArray(hazards) || !hazards.every(h => typeof h?.name === 'string')) {
       setImportError('Environment hazards must be a list of named entries.');
+      return;
+    }
+    if (data.tags !== undefined && !Array.isArray(data.tags)) { setImportError('Check the tags list.'); return; }
+    const total = data.monsters.reduce((n:number,m:Monster) => n + (m.count ?? 1),0);
+    const difficulty = typeof data.difficulty === 'string' && data.difficulty || 'No difficulty';
+    if (sections.some(key => key in data || key+'_json' in data) || 'tags' in data) {
+      setSummary([difficulty, total+' creatures', hazards.length+' hazards', counts[0]+' maps',
+        counts[1]+' notes', counts[2]+' presets'].join(' · '));
+      setPackName(data.name);
       return;
     }
     setNewEncounter({
@@ -156,9 +225,10 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
       difficulty: typeof data.difficulty === 'string' ? data.difficulty : '',
       environment_json: hazards,
     });
-    clearImport();
+    readAttempt.current++;
+    setImportText(null);
     setIsCreating(true);
-    toast.success('Encounter pasted — review and save.');
+    toast.success('Review the encounter before saving.');
   }
 
   async function handlePaste() {
@@ -192,14 +262,16 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
       toast.success('Prep pack imported.');
       fetchEncounters();
     } catch {
+      setUncertain(true);
       setImportError('Could not confirm the import. Check the library before retrying.');
+      void fetchEncounters();
     } finally {
       setImporting(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && !importing && onClose()}>
+    <Dialog open={open} onOpenChange={v => !v && !busy && !importing && onClose()}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col gap-0 p-0">
         <DialogHeader className="p-4 border-b border-border shrink-0">
           <DialogTitle className="font-display flex items-center gap-2">
@@ -210,6 +282,14 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
 
         <div className="min-h-0 overflow-y-auto">
           <div className="p-4">
+            {error && <p role="alert" className="mb-3 text-destructive">{error}</p>}
+            {((summary && packName) || (isCreating && importText === null)) && <div className="mb-3 rounded border p-3 text-sm">
+              {packName ? summary : [newEncounter.difficulty || 'No difficulty',
+                newEncounter.monsters.reduce((n,m)=>n+m.count,0)+' creatures',
+                newEncounter.environment_json.length+' hazards', '0 maps', '0 notes', '0 presets'].join(' · ')}
+              {encounters.some(e => e.name === (packName || newEncounter.name)) && <p>A matching name exists. This creates a separate copy.</p>}
+            </div>}
+            <fieldset disabled={busy} className="min-w-0">
             {importText !== null ? (
               <div className="space-y-3">
                 {packName ? (
@@ -223,17 +303,22 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
                       id="encounter-json" autoFocus rows={7} spellCheck={false}
                       placeholder="Paste JSON here" className="font-mono text-base sm:text-sm"
                       value={importText}
-                      onChange={event => { setImportText(event.target.value); setImportError(''); }}
+                      onChange={event => { readAttempt.current++; setImportText(event.target.value); setImportError(''); }}
                     />
                   </div>
                 )}
+                {uncertain && <div className="rounded border p-3 text-sm">
+                  {listState === 'loading' ? 'Checking library…' : listState === 'failed'
+                    ? <Button onClick={fetchEncounters}>Retry library check</Button>
+                    : <p>Library entries named “{packName}” now: {encounters.filter(e=>e.name===packName).length}. Cancel to inspect them.</p>}
+                </div>}
                 {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button variant="outline" disabled={importing} onClick={clearImport}>Cancel</Button>
                   {packName ? (
                     <>
-                      <Button variant="outline" disabled={importing} onClick={() => { setPackName(''); setImportError(''); }}>Edit JSON</Button>
-                      <Button disabled={importing} onClick={importPack}>{importing ? 'Importing…' : 'Import prep pack'}</Button>
+                      <Button variant="outline" disabled={importing} onClick={() => { setPackName(''); setUncertain(false); setImportError(''); }}>Edit JSON</Button>
+                      <Button disabled={importing || uncertain} onClick={importPack}>{importing ? 'Importing…' : 'Import prep pack'}</Button>
                     </>
                   ) : (
                     <Button disabled={!importText.trim()} onClick={() => reviewImport(importText)}>Review JSON</Button>
@@ -278,18 +363,18 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
 
                 <div className="bg-secondary/20 border border-border/60 p-4 rounded-lg space-y-3">
                   <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Add Monster</h4>
-                  <div className="grid grid-cols-12 gap-2 items-end">
-                    <div className="col-span-5">
+                  <div className="grid grid-cols-4 sm:grid-cols-12 gap-2 items-end">
+                    <div className="col-span-4 sm:col-span-5">
                       <Input placeholder="Name" value={monsterForm.name} onChange={e => setMonsterForm({ ...monsterForm, name: e.target.value })} className="text-xs h-8" />
                     </div>
-                    <div className="col-span-2">
+                    <div className="col-span-1 sm:col-span-2">
                       <Input type="number" placeholder="HP" value={monsterForm.hp} onChange={e => setMonsterForm({ ...monsterForm, hp: parseInt(e.target.value) || 20 })} className="text-xs h-8" />
                     </div>
-                    <div className="col-span-2">
+                    <div className="col-span-1 sm:col-span-2">
                       <Input type="number" placeholder="AC" value={monsterForm.ac} onChange={e => setMonsterForm({ ...monsterForm, ac: parseInt(e.target.value) || 12 })} className="text-xs h-8" />
                     </div>
-                    <div className="col-span-2">
-                      <Input type="number" placeholder="Qty" value={monsterForm.count} onChange={e => setMonsterForm({ ...monsterForm, count: parseInt(e.target.value) || 1 })} className="text-xs h-8" />
+                    <div className="col-span-1 sm:col-span-2">
+                      <Input type="number" min={1} placeholder="Qty" value={monsterForm.count} onChange={e => setMonsterForm({ ...monsterForm, count: Number(e.target.value) })} className="text-xs h-8" />
                     </div>
                     <div className="col-span-1">
                       <Button size="icon" className="h-8 w-8" onClick={addMonster}>
@@ -314,12 +399,12 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
                 </div>
 
                 <div className="flex gap-3">
-                  <Button variant="outline" onClick={() => setIsCreating(false)} className="flex-1">
+                  <Button variant="outline" onClick={() => {setIsCreating(false); setError(''); void fetchEncounters();}} className="flex-1">
                     <ArrowLeft className="h-4 w-4 mr-2" /> Back
                   </Button>
                   <Button
-                    onClick={handleSave}
-                    disabled={!newEncounter.name || newEncounter.monsters.length === 0}
+                    onClick={() => run(handleSave)}
+                    disabled={!newEncounter.name.trim() || newEncounter.monsters.length === 0}
                     className="flex-1 font-display"
                   >
                     Save Encounter
@@ -340,11 +425,15 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
                     title="Paste encounter or prep pack from clipboard"
                     className="border-2 border-dashed border-border rounded-lg px-4 text-muted-foreground hover:text-primary hover:border-primary/50 transition-all flex items-center gap-1.5 text-xs font-bold"
                   >
-                    <ClipboardPaste className="h-4 w-4" /> Import Pack
+                    <ClipboardPaste className="h-4 w-4" /> Paste JSON
                   </button>
                 </div>
 
-                {encounters.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Copy JSON includes name and monsters only. Export downloads the full encounter.</p>
+                {fallback}
+                {listState === 'loading' ? <p role="status">Loading library…</p> :
+                  listState === 'failed' ? <div role="alert">Could not load encounters. <Button onClick={fetchEncounters}>Retry</Button></div> :
+                  encounters.length === 0 ? (
                   <div className="text-center py-10 text-muted-foreground italic opacity-40 text-sm">
                     No encounters saved yet.
                   </div>
@@ -352,7 +441,7 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
                   encounters.map(enc => (
                     <div
                       key={enc.id}
-                      className="bg-secondary/20 border border-border rounded-lg p-4 flex items-center justify-between hover:border-primary/30 transition-colors"
+                      className="bg-secondary/20 border border-border rounded-lg p-3 flex flex-wrap gap-3 items-center justify-between break-all hover:border-primary/30 transition-colors"
                     >
                       <div>
                         <h4 className="font-display text-base font-bold text-foreground">{enc.name}</h4>
@@ -360,10 +449,10 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
                           {(enc.monsters || []).map(m => `${m.count}x ${m.name}`).join(', ')}
                         </p>
                       </div>
-                      <div className="flex gap-2 shrink-0">
+                      <div className="flex flex-wrap gap-1 items-center w-full sm:w-auto">
                         <Button
                           size="sm"
-                          onClick={() => { onStartEncounter(enc.id); onClose(); }}
+                          disabled={!ready} onClick={() => start(enc)}
                           className="font-display text-xs"
                         >
                           <Play className="h-3 w-3 mr-1" /> Start
@@ -371,13 +460,13 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
                         <Button size="icon" variant="ghost" className="h-9 w-9 text-muted-foreground" onClick={() => handleCopy(enc)} title="Copy JSON text">
                           <Copy className="h-4 w-4" />
                         </Button>
-                        <Button size="sm" variant="ghost" className="h-9 text-xs text-muted-foreground px-2" onClick={() => handleDuplicate(enc.id)} title="Duplicate">
+                        <Button size="sm" variant="ghost" className="h-9 text-xs text-muted-foreground px-2" onClick={() => changeEntry(enc,false)} title="Duplicate">
                           Dup
                         </Button>
                         <Button size="sm" variant="ghost" className="h-9 text-xs text-muted-foreground px-2" onClick={() => handleExport(enc)} title="Download JSON">
                           Export
                         </Button>
-                        <Button size="icon" variant="ghost" className="h-9 w-9 text-destructive" onClick={() => handleDelete(enc.id)} title="Delete">
+                        <Button size="icon" variant="ghost" className="ml-auto sm:ml-4 h-10 w-10 text-destructive" onClick={() => changeEntry(enc,true)} title="Delete">
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
@@ -386,6 +475,7 @@ export function EncounterBuilderModal({ open, onClose, onStartEncounter }: Encou
                 )}
               </div>
             )}
+            </fieldset>
           </div>
         </div>
       </DialogContent>

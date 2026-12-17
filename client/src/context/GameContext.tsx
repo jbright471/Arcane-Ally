@@ -90,7 +90,7 @@ function normaliseCharacter(raw: any): Character {
     equipment: raw.inventory || [],
     homebrewInventory: raw.homebrewInventory || [],
     spellSlots: mergeSpellSlots(raw.spellSlotsMax, raw.spellSlotsUsed),
-    spells: raw.spells || [],
+    spells: Array.isArray(raw.spells) ? raw.spells : [],
     abilities: raw.features || [],
     skillProficiencies: raw.skillProficiencies || {},
     saveProficiencies: raw.saveProficiencies || {},

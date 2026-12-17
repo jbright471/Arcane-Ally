@@ -39,6 +39,7 @@ afterEach(() => {
 it('opens signed out and receives initiative snapshots without requesting a DM refresh', () => {
   openLobby();
   expect(screen.getByRole('heading', { name: 'Party Lobby' })).toBeVisible();
+  expect(screen.queryByText('Start Combat')).toBeNull();
   expect(refreshCount()).toBe(0);
 
   receive('initiative_state', [{ id: 1, entity_type: 'npc', entity_name: 'Test scout', initiative: 12, is_active: 0 }]);
