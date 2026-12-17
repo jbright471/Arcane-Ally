@@ -1,5 +1,5 @@
 # Stage 1: Build the React frontend
-FROM node:20-alpine AS frontend-builder
+FROM docker.io/library/node:22.24.0-alpine3.24@sha256:91c9ef1b2636b5943e0e486488df5c36593c32c4f6c3b42cde5324ec96dc42b1 AS frontend-builder
 WORKDIR /app/client
 COPY client/package*.json ./
 RUN npm ci
@@ -7,7 +7,7 @@ COPY client/ ./
 RUN npm run build
 
 # Stage 2: Build the backend packages (with native compilation tools)
-FROM node:20-alpine AS backend-builder
+FROM docker.io/library/node:22.24.0-alpine3.24@sha256:91c9ef1b2636b5943e0e486488df5c36593c32c4f6c3b42cde5324ec96dc42b1 AS backend-builder
 WORKDIR /app/server
 RUN apk add --no-cache python3 make g++ libc6-compat gcompat
 COPY server/package*.json ./
@@ -15,7 +15,7 @@ COPY server/package*.json ./
 RUN npm ci --build-from-source --omit=dev
 
 # Stage 3: Production lightweight runner
-FROM node:20-alpine
+FROM docker.io/library/node:22.24.0-alpine3.24@sha256:91c9ef1b2636b5943e0e486488df5c36593c32c4f6c3b42cde5324ec96dc42b1
 WORKDIR /app
 ENV NODE_ENV=production
 

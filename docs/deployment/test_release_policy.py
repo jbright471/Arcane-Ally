@@ -54,3 +54,19 @@ for path, expected in cases.items():
     actual = subprocess.check_output([bash, "-c", script, "policy-test", path], text=True)
     assert actual == expected, (path, actual, expected)
 print(f"release_policy_checks={len(cases)} passed")
+
+# Exercise the actual Compose rewrite on local fixtures.
+import tempfile
+rewrite = source.split('python3 - "$COMPOSE_FILE" "$CURRENT_SHA" "$TARGET_SHA" <<\'PY\'', 1)[1].split('\nPY\n', 1)[0]
+old, new = "a" * 40, "b" * 40
+with tempfile.TemporaryDirectory() as folder:
+    fixture = Path(folder) / "compose.yml"
+    for suffix in ["", "-node22-sec20261215", "-unknown"]:
+        fixture.write_text(f"image: arcane-ally-backend:{old[:7]}{suffix}\ncontext: {old[:7]}\nmount: {old[:7]}\nlabel: {old}\nlabel: {old}\n")
+        result = subprocess.run([sys.executable, "-c", rewrite, str(fixture), old, new], capture_output=True)
+        if suffix == "-unknown":
+            assert result.returncode and old in fixture.read_text()
+        else:
+            assert result.returncode == 0, result.stderr
+            assert fixture.read_text().splitlines()[0] == "image: arcane-ally-backend:" + new[:7]
+print("compose_image_checks=3 passed")
