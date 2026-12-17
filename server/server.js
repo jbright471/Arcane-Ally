@@ -46,7 +46,6 @@ const {
     reverseEvent,
     getCharacterProvenance,
     getActiveCombatSession,
-    startCombatSession,
     archiveActiveCombatSession,
     listCombatSessions,
 } = require('./services/effects-engine');
@@ -96,7 +95,7 @@ const {
 const { createSnapshot, computeDiff, restoreSnapshot } = require('./lib/snapshotEngine');
 
 const { getActiveAuras, clearAllAuras } = require('./services/effects-engine/auras');
-const { getSmartPins, saveSmartPins, clearAllSmartPins } = require('./services/effects-engine/smartPins');
+const { getSmartPins, clearAllSmartPins } = require('./services/effects-engine/smartPins');
 const { configureBossPhases, transitionBossPhase } = require('./services/bossPhases');
 const {
     bindSocketAccessGrant,
@@ -2124,41 +2123,26 @@ io.on('connection', (socket) => {
         broadcastMapState();
     });
 
-    socket.on('start_encounter', ({ encounterId }) => {
-        const automationRules = getAutomationRules(db);
-        const partyCharacters = automationRules.initiativeSync ? getAllCharacters() : [];
-        const tracker = startEncounter(encounterId, partyCharacters);
-        if (tracker) {
-            const encounterInfo = db.prepare('SELECT name FROM encounters WHERE id = ?').get(encounterId);
-            startCombatSession(db, { encounterId, name: encounterInfo?.name || `Encounter ${encounterId}` });
-            currentCombatRound = 1;
-            currentTurnIndex = 0;
-            saveCombatState();
-            broadcastCombatState();
-            // Aura-Sync cleanup
-            clearAllAuras(db);
-            broadcastAuras();
-
-            // Smart Pins load from template
-            clearAllSmartPins(db);
-            const encounter = db.prepare('SELECT notes_json FROM encounters WHERE id = ?').get(encounterId);
-            if (encounter && encounter.notes_json) {
-                try {
-                    const notes = JSON.parse(encounter.notes_json);
-                    if (Array.isArray(notes)) {
-                        saveSmartPins(db, notes);
-                    }
-                } catch (err) {
-                    console.error('[Combat] Error parsing encounter notes:', err.message);
-                }
+    socket.on('start_encounter', (payload, ack) => {
+        const reply = typeof ack === 'function' ? ack : () => {};
+        try {
+            const party = getAutomationRules(db).initiativeSync ? getAllCharacters() : [];
+            if (!Number.isSafeInteger(payload?.encounterId) || !startEncounter(payload.encounterId, party)) {
+                return reply({ success: false });
             }
-            broadcastSmartPins();
-
-            logAction('DM', '⚔️ Combat has begun!');
-            broadcastInitiative();
-            broadcastTimeline();
-            broadcastPartyState();
+        } catch {
+            return reply({ success: false });
         }
+        currentCombatRound = 1;
+        currentTurnIndex = 0;
+        broadcastCombatState();
+        broadcastAuras();
+        broadcastSmartPins();
+        logAction('DM', '⚔️ Combat has begun!');
+        broadcastInitiative();
+        broadcastTimeline();
+        broadcastPartyState();
+        reply({ success: true });
     });
 
     socket.on('next_turn', () => {

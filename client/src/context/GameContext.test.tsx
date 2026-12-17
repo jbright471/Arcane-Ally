@@ -55,6 +55,7 @@ function ReadinessProbe() {
     ...state.readiness,
     isDm: state.isDm,
     characters: state.characters.length,
+    spells: state.characters[0]?.spells,
     mapState: state.mapState,
     mapError: state.mapStateError,
   })}</pre>;
@@ -63,7 +64,8 @@ it('requires a DM acknowledgement and fresh snapshots after reconnect', () => {
   localStorage.clear(); socket.on.mockReset();
   render(<GameProvider><ReadinessProbe /></GameProvider>);
   const emit = (event: string, payload?: unknown) => act(() => { socket.on.mock.calls.filter(call => call[0] === event).forEach(call => call[1](payload)); });
-  emit('party_state', []);
+  emit('party_state', [{id:1, spells:{}}]);
+  expect(JSON.parse(screen.getByTestId('readiness').textContent!).spells).toEqual([]);
   expect(JSON.parse(screen.getByTestId('readiness').textContent!).dmAuthenticated).toBe(false);
   emit('dm_room_joined', { success: true });
   expect(JSON.parse(screen.getByTestId('readiness').textContent!).party).toBe(false);
