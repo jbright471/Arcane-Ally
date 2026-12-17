@@ -4,6 +4,39 @@ All notable changes to the **Arcane Ally** project will be documented in this fi
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). The middle number in a regular release is the calendar month (1 for January through 12 for December). The last number distinguishes releases in that month. The next major release starts at `2.0.0`.
 
+## [1.12.2] - 2026-12-16
+
+Arcane Ally 1.12.2 makes it safer to switch fights, move encounters between devices and manage who can see your game.
+
+### Combat and initiative
+
+- **Start Combat** opens the Encounter Library so you can choose a fight. The empty tracker shows Start Combat and Add Monster / NPC only after the server confirms DM access.
+- Starting a replacement asks for confirmation and waits for the server. A missing or malformed encounter or a failed database write leaves the current fight intact.
+- Restarting an encounter no longer stacks its automation. Switching encounters clears the previous fight’s presets while keeping global presets. The tracker, session history, round, turn, pins and auras update together.
+
+### Encounter preparation and sharing
+
+- **Import file** and **Paste JSON** now let you review the encounter before saving. If the browser cannot read the clipboard, paste manually. Invalid text stays editable.
+- Review basic encounters as drafts. For full packs, check the name, difficulty and counts for creatures, hazards, maps, notes and automation presets. Edit the JSON, cancel or confirm a separate copy. Matching names trigger a warning.
+- Reimporting an exported file preserves difficulty, tags, hazards, map references, notes and nested automation data. Existing portable packs still work. Conflicting fields, invalid quantities and malformed presets are rejected. Map images must remain available separately.
+- The library distinguishes loading, empty and failed states. You can retry a failed read, keep your draft after a failed save and check for a saved copy if an import response is lost. Pending actions guard against double submission. Delete asks for confirmation by name.
+- Encounter actions wrap on narrow screens. **Copy JSON** includes the name and monsters. **Export** downloads the full encounter. Both encounter and combat report copy actions wait for clipboard success and offer selectable text if copying fails.
+
+### Private links, maps and character sheets
+
+- Open **Manage links** on the DM Dashboard to see active companion and cast links, their scope and creation time. Replace or revoke a link with confirmation. Affected viewers need a new link.
+- If copying a new link fails, retry the same link, reveal it privately or revoke it. Closing the dialog clears the displayed link.
+- The battlemap switch and tooltip now describe whether hidden tokens are visible in your DM view. Its pressed state is accessible and switching it leaves player and cast visibility unchanged.
+- Private prep warns you when a linked note belongs to another scene. Returning to the original note preserves your draft.
+- Character sheets now open when the database supplies an empty object for the spell list.
+- The Arcane Codex explains the updated workflows. The client, server and Codex now report 1.12.2.
+
+### Maintenance for self-hosters
+
+- Updated the client and server lockfiles to use semver 6.3.2 and 7.8.6 respectively.
+- Pinned all Docker build stages to Node 22.24.0 on Alpine 3.24. The deployment controller recognizes the new encounter files, records the running backend image, handles the previous image tag format and verifies that production uses the image tested in staging.
+- Added regression tests for combat recovery, automation isolation, encounter transfers, clipboard failures, access links, private notes, spell lists, lobby controls, map visibility and deployment rules. No database migration is required.
+
 ## [1.12.1] - 2026-12-06
 
 ### Release highlights
